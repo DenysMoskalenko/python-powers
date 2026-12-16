@@ -59,7 +59,7 @@ def get_settings() -> Settings:
 
 ## Router
 
-`app/router.py` includes every module router into the app directly — business modules under `/v1`, operational endpoints (health checks) unversioned. Never nest routers through an intermediate `APIRouter`: every nested `include_router` level keeps another copy of each route and its `Depends()` tree, so nesting multiplies route memory per worker for an identical OpenAPI schema. Inclusion order is matching order — a router whose literal paths another router's path parameter would match goes first.
+`app/router.py` includes every module router into the app directly — business modules under `/v1`, operational endpoints (health checks) unversioned. Never nest routers through an intermediate `APIRouter`: a router that nests others can keep another copy of every route's `Depends()` tree, which costs memory per worker for an identical OpenAPI schema. Inclusion order is matching order — a router whose literal paths another router's path parameter would match goes first.
 
 ```python
 from fastapi import FastAPI

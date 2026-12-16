@@ -3,7 +3,7 @@
 Define `raise_on_duplicate` once in `app/infrastructure/db/database.py`. Use it around a write when any duplicate key should produce the same conflict response.
 
 ```python
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 from psycopg.errors import UniqueViolation
@@ -13,7 +13,7 @@ from app.core.exceptions import AlreadyExistError
 
 
 @contextmanager
-def raise_on_duplicate() -> Iterator[None]:
+def raise_on_duplicate() -> Generator[None]:
     try:
         yield
     except IntegrityError as exc:

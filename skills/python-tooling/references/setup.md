@@ -111,6 +111,7 @@ unused-type-ignore-comment = "ignore"
 ```toml
 [tool.pytest]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 addopts = ["-ra"]
 filterwarnings = ["error"]
 ```
@@ -118,7 +119,7 @@ filterwarnings = ["error"]
 The native `[tool.pytest]` table needs pytest 9+; pytest 8 ignores it without a warning and runs with
 defaults.
 
-Add `asyncio_default_fixture_loop_scope = "session"` and `asyncio_default_test_loop_scope = "session"`
+Switch `asyncio_default_fixture_loop_scope` and `asyncio_default_test_loop_scope` to `"session"`
 only when the project actually uses session-scoped async fixtures; the fixture setting alone
 leaves function-scoped tests on a different event loop than the fixtures.
 
