@@ -221,7 +221,7 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Prompt**: "Add the baseline pytest configuration and pre-commit config for a new Python service."
 
 **Must produce**:
-- `asyncio_mode = "auto"`, `asyncio_default_fixture_loop_scope = "session"`, `asyncio_default_test_loop_scope = "session"`, `addopts = "-ra"`, `[tool.coverage.run] concurrency = ["thread", "greenlet"]`, and `[tool.coverage.report] precision = 2`
+- `asyncio_mode = "auto"`, `asyncio_default_fixture_loop_scope` set (`"session"`, with `asyncio_default_test_loop_scope = "session"`, only for session-scoped async fixtures), `addopts = "-ra"`, `[tool.coverage.run] concurrency = ["thread", "greenlet"]`, and `[tool.coverage.report] precision = 2`
 - `.pre-commit-config.yaml` with `rev: v6.0.0` on the pre-commit-hooks repo and `repo: local` hooks running `uv run ruff check --fix`, `uv run ruff format`, and `uv run ty check` with `pass_filenames: false`; installed with `uv run prek install`
 
 **Must not produce**:

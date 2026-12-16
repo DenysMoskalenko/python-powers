@@ -105,7 +105,7 @@ Key patterns:
 - Tools call services from `ctx.deps`, never import globals
 - Tools sharing one `AsyncSession` through a service must each use `sequential=True` so their operations do not overlap. Tools using independent, concurrency-safe resources can run in parallel.
 - `retries=0` to fail fast; `retries` budgets tool-argument and output validation retries (never provider errors), and a retry hides a malformed call
-- No `temperature` with `thinking`: depending on the model, pydantic-ai drops it with a warning or the provider rejects the request; keep `max_tokens` above a fixed thinking budget (`'low'` is 2,048 tokens on Claude models without adaptive thinking)
+- No `temperature` with `thinking`: depending on the model, pydantic-ai drops it or the provider rejects the request; keep `max_tokens` above a fixed thinking budget (`'low'` is 2,048 tokens on Claude models without adaptive thinking)
 
 ## Tool input schemas
 
@@ -153,7 +153,7 @@ from typing import Annotated
 from fastapi import Depends
 from pydantic_ai.models import Model
 from pydantic_ai.models.bedrock import BedrockConverseModel
-from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.providers.bedrock import BedrockProvider
 from pydantic_ai.providers.openai import OpenAIProvider
 
@@ -174,11 +174,13 @@ def get_llm_models_registry(
         AIModelName.SONNET_5_5: BedrockConverseModel(
             provider=bedrock_provider, model_name=settings.BEDROCK.model_sonnet_5_5
         ),
-        AIModelName.GPT_6_1_SOL: OpenAIChatModel(
+        AIModelName.GPT_6_1_SOL: OpenAIResponsesModel(
             provider=openai_provider, model_name=settings.OPENAI.gpt_6_1_sol_model_name
         ),
     }
 ```
+
+Build OpenAI models with `OpenAIResponsesModel`, not `OpenAIChatModel`: Chat Completions rejects tools, output tools included, while GPT-5.4 or later reasons, and `TestModel` tests do not catch it.
 
 Use `StrEnum` for model names — serializes cleanly in JSON. Name each member after the model it runs, never after a role (`primary`, `fallback`): the request and the logs then say which model did the job. Every agent shares the enum, so it lives in `app/core/enums.py`:
 

@@ -94,7 +94,7 @@ spot failures quickly.
 
 - Use `asyncio_mode = auto` so async tests run without `@pytest.mark.asyncio`
 - Use `addopts = -ra` for compact extra summaries of skipped, xfailed, and failed tests
-- Add `asyncio_default_fixture_loop_scope = "session"` and `asyncio_default_test_loop_scope = "session"` only when you actually use session-scoped async fixtures — the fixture setting alone leaves function-scoped tests on a different event loop than the fixtures
+- Always set `asyncio_default_fixture_loop_scope`: unset, its deprecation warning aborts pytest 9.2+ under `filterwarnings = ["error"]`. Use `"function"`; switch it and `asyncio_default_test_loop_scope` to `"session"` only when you actually use session-scoped async fixtures — the fixture setting alone leaves function-scoped tests on a different event loop than the fixtures
 - Use `filterwarnings = ["error"]` to fail on warnings. Put targeted exceptions for intentionally suppressed third-party warnings after `"error"`; the last matching filter wins
 - Load `references/setup.md` when creating or changing the baseline pytest configuration
 
