@@ -39,7 +39,7 @@ Tight:
 Write implementation before the failing test? Stop, delete it, and restart from the test — code written first biases the test toward what the code already does.
 ```
 
-For this repository, prefer precise Red Flags:
+If a Red Flags row is needed, make it precise:
 
 | About to... | Rule to apply |
 |---|---|

@@ -5,7 +5,7 @@ description: Use when starting a brand-new FastAPI service from zero — "create
 
 # Project Scaffolding (Greenfield Only)
 
-This skill uses Cookiecutter to generate brand-new FastAPI services from the [BoilerplateBuilder template](https://github.com/DenysMoskalenko/BoilerplateBuilder), including app structure, tests, tooling, Docker, and CI. The template ships a project where the test suite, linters, and CI already pass. Infer its inputs from the conversation and briefly identify the builder when describing the scaffold.
+This skill uses Cookiecutter to generate brand-new FastAPI services from the [BoilerplateBuilder template](https://github.com/DenysMoskalenko/BoilerplateBuilder), including app structure, tests, tooling, Docker, and CI. The template ships a project where the test suite, linters, and CI already pass, so never hand-assemble `app/`, `pyproject.toml`, Docker, or CI. Infer its inputs from the conversation and briefly identify the builder when describing the scaffold.
 
 > Requires uv 0.13.5+ and network access to `github.com/DenysMoskalenko/BoilerplateBuilder`; an older uv stops generation and leaves no project behind. Docker is required for DB tests and to run the local telemetry stack.
 
@@ -17,7 +17,7 @@ For changing tooling, dependencies, or CI in an existing project use `python-too
 
 This skill applies before the target contains any project files. A newly initialized Git repository with only `.git` is still greenfield.
 
-**Do NOT load for ongoing work.** Adding a route, model, agent, test, or dependency to a project that already exists is owned by the domain skills, never by re-scaffolding. There is no "scaffold a missing piece into an existing repo" path — see [Red Flags](#red-flags--stop).
+**Do NOT load for ongoing work.** Adding a route, model, agent, test, or dependency to a project that already exists is owned by the domain skills, never by re-scaffolding. There is no "scaffold a missing piece into an existing repo" path.
 
 ## Infer the project shape
 
@@ -73,34 +73,15 @@ uv tool run cookiecutter https://github.com/DenysMoskalenko/BoilerplateBuilder \
 - `--no-input` skips interactive prompts. Omitted keys use template defaults, overridden by any Cookiecutter user configuration.
 - **Always pass `project_type` explicitly** — the template's own default is the heaviest variant (`fastapi_db_agent`).
 - Boolean inputs take the strings `yes` / `no`.
-- `Create New` generates a subdirectory named after the project. Use `Extract Here` only for a completely empty destination.
-- For a destination containing only a fresh `.git`, generate with `--output-dir` pointing to a temporary directory outside any Git worktree, `Create New`, and `initialize_git=no`. The builder attempts to install hooks even when Git initialization is disabled. Confirm the destination still contains only `.git`, then copy the generated project contents including dotfiles and `uv.lock`, excluding `.git` and `.venv`. Run `uv sync` in the destination to recreate the environment at its final path.
+- `Create New` generates a subdirectory named after the project. Use `Extract Here` only for a completely empty destination; never overwrite an existing tree.
+- For a destination containing only a fresh `.git`, generate with `--output-dir` pointing to a temporary directory outside any Git worktree, `Create New`, and `initialize_git=no`. Confirm the destination still contains only `.git`, then copy the generated project contents including dotfiles and `uv.lock`, excluding `.git` and `.venv`. Run `uv sync` in the destination to recreate the environment at its final path.
 - In that destination, check `git config --get core.hooksPath` and `git rev-parse --git-path hooks/pre-commit`. If a hooks path is configured or the pre-commit path already exists (including a dangling symlink), preserve it and explain why installation was skipped. Otherwise run `uv run prek install`.
 
 ## After scaffolding
 
 1. `cd` into the generated project and confirm the green baseline **before writing any feature code** — run its quality gate (commands owned by `python-tooling`, typically `make check` or `make test`). If the baseline fails, inspect the failing check, fix its cause, and rerun the checks. Regenerate only when generation was incomplete or the selected inputs were wrong.
-2. Continue with the domain skills for the chosen `project_type` (see the hand-off column above). From here on it is ongoing work and this skill steps out.
-
-## Red Flags — STOP
-
-These mean you are misusing the scaffolding workflow. Stop and apply the named rule:
-
-| About to… | Rule to apply |
-|---|---|
-| Hand-assemble `app/`, `pyproject.toml`, Docker, or CI for a new service from scratch | Generate from the template — it ships a green baseline |
-| Run the generator inside an existing project to "add structure" or a missing piece | When to use — greenfield only; existing projects are owned by the domain skills |
-| Make the user fill out raw generator prompts | Infer the project shape — ask about unresolved project needs |
-| Leave `project_type` to the template default | Generate the project — pass it explicitly (the default is the heaviest variant) |
-| Extract into a non-empty directory | Generate the project — create a fresh directory; never overwrite an existing tree |
-| Re-state ruff / pytest / uv config or `make` commands in this skill | Ownership — `python-tooling` owns tooling; point to it |
-| Keep using this skill once the project exists | After scaffolding — hand off to the domain skills; this skill is time-zero only |
+2. Continue with the domain skills for the chosen `project_type` (see the hand-off column above). The project already wires their patterns and those of `python-tooling` and `python-testing`: extend them, don't re-create them. From here on it is ongoing work and this skill steps out.
 
 ## Gotchas
 
-- The template's default `project_type` is `fastapi_db_agent` — set it explicitly so a slim service doesn't inherit a database and an agent it never asked for.
-- Inputs are strings: booleans are `yes` / `no`, and `extract_to_current_dir` is `Create New` / `Extract Here` — not `true` / `false`.
-- Omitting a key does not apply this skill's baseline — pass selected values explicitly so template defaults or user configuration cannot change the intended result.
 - `initialize_git=no` skips Git initialization and the initial commit, but the builder still attempts `prek install`. Inside an existing repository, this can update that repository's hooks.
-- The generated project already wires the `python-tooling`, `python-testing`, `fastapi-service` (and `postgres-database` / `ai-agents`) patterns — extend them, don't re-create them.
-- A generated scaffold is not verified until its checks pass. Repeating generation with unchanged inputs does not resolve a reproducible failure.

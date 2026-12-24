@@ -71,7 +71,7 @@ async def get_author(author_id: int, service: Annotated[AuthorService, Depends()
 
 Key patterns:
 - `Annotated[Service, Depends()]` — FastAPI auto-instantiates the service with its own dependencies
-- Return type annotations match the response schema
+- Return type annotations match the response schema; never return an ORM model without one
 - For creation, set `status_code=201`. For deletion, return `None` and set `status_code=204, response_class=Response` using `starlette.responses.Response`.
 
 ## Services
@@ -157,7 +157,7 @@ Pattern:
 - `EntityCreate` — input for creation, inherits base, adds validators
 - `EntityUpdate` — input for update (often same as Create)
 - `Entity` — response model with `id`, timestamps, `from_attributes=True`
-- `EntityFilter` — filtering and sorting of a database-backed list are not schemas: a `fastapi-filter` class in the module's `filters.py`, taken by the route as `Annotated[EntityFilter, FilterDepends(EntityFilter)]`
+- `EntityFilter` — filtering and sorting of a database-backed list are not schemas or `sort_by` / `sort_order` params: a `fastapi-filter` class in the module's `filters.py`, taken by the route as `Annotated[EntityFilter, FilterDepends(EntityFilter)]`
 - Bound every string field with `min_length` and `max_length`; add `examples` to request fields and a `description` where the name does not explain the field
 
 ## Exceptions
@@ -197,26 +197,11 @@ Call it in `create_app()`. The cast (`ExceptionHandler` from `starlette.types`) 
 
 See `references/setup.md` for one-time project wiring: `pydantic-settings` configuration (`Settings` + `lru_cache`d `get_settings`), `setup_routers()` (business modules under `/v1`, operational endpoints unversioned), and the `create_app()` factory, which sets the global `max_body_size`.
 
-## Red Flags — STOP
-
-These mean the service boundary is drifting. Stop and apply the named rule:
-
-| About to… | Rule to apply |
-|---|---|
-| Put validation, lookup, or branching business logic in a route | Routes — inject the service, call one method, return the result |
-| Raise `HTTPException` inside a service | Exceptions — services raise domain exceptions only |
-| Add a repository layer "for cleanliness" | Architecture — services own business logic and queries directly |
-| Split one feature's routes, schemas, and service across separate top-level layers | Project Structure — each module is one self-contained vertical slice |
-| Import a subpackage's internals from outside via its deep path, or route an internal sibling import through its own facade | Module growth — outside callers import the facade; internal siblings import directly |
-| Put request/response schemas outside their module | Schemas — colocate schemas in the module's `schemas.py` |
-| Hand-write `sort_by` / `sort_order` params or a filters schema for a database-backed list | Schemas — take the module's `fastapi-filter` class through `FilterDepends` |
-| Return ORM models without a response schema | Schemas — response models use `ConfigDict(from_attributes=True)` |
-| Create the app without `max_body_size`, or raise the app's limit so one route can take uploads | Setup — the app factory sets a small global limit; the upload router or route sets its own |
-| Nest routers through an intermediate `APIRouter` | Setup — include every module router into the app directly |
-| Add an integration's fields to the root `Settings`, or declare a password, token, or API key as `str` | Setup — one settings class per integration with its own `env_prefix`, inheriting `_EnvSettings`; every secret is `SecretStr` |
+- The app factory sets a small global `max_body_size`; the router or route that takes uploads sets its own
+- Include every module router into the app directly, never through an intermediate `APIRouter`; in a project that already has one, add the new router to it
+- One settings class per integration with its own `env_prefix`, inheriting `_EnvSettings`; every secret is `SecretStr`
 
 ## Gotchas
 
-- `Annotated[Service, Depends()]` with empty `Depends()` triggers FastAPI auto-injection of the service's own dependencies
 - A list route takes its filter through `FilterDepends` (`from fastapi_filter import FilterDepends`), not `Depends()` or `Query()`. `order_by` and `__in` / `__not_in` fields arrive comma-separated (`?id__in=1,2&order_by=-created_at,last_name`); a repeated key keeps only its last value. A filter field's `description` does not reach the OpenAPI schema; constraints such as `min_length` do
 - Any other query-parameter model with a `list[...]` field is `Annotated[Model, Query()]`, because `Depends()` reads a list from the request body

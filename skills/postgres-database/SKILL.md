@@ -130,7 +130,7 @@ Services query through `AsyncSession` injected with `Depends(get_session, scope=
 
 ### Loading relationships
 
-**No hidden loads.** Every relationship attribute the service or response touches must be loaded explicitly in the query that fetches the parent, via `.options(joinedload(...))` or `.options(selectinload(...))`. Lazy loading is forbidden — all `relationship(...)` declarations set `lazy='raise'` so a missed eager-load fails at the call site with `InvalidRequestError` (`ValidationError` inside a response model) instead of leaking N+1 queries.
+**No hidden loads.** Every relationship attribute the service or response touches must be loaded explicitly in the query that fetches the parent, via `.options(joinedload(...))` or `.options(selectinload(...))`. Lazy loading is forbidden — all `relationship(...)` declarations set `lazy='raise'` so a missed eager-load fails at the call site with `InvalidRequestError` (`ValidationError` inside a response model) instead of leaking N+1 queries. Then fix the query; never soften the model to `'select'` or `'raise_on_sql'`.
 
 **`selectinload` is the default.** Use `joinedload` only where related rows can't multiply: a one-to-one, or a many-to-one you fetch for a single parent. The two damage cases are `joinedload` on a collection (duplicates parent rows, wraps `LIMIT` in a subquery) and `joinedload` on a many-to-one across a list (re-transmits each shared parent's columns on every child row — `O(rows × parent_width)`, over an order of magnitude slower with wide, shared parents).
 
@@ -180,7 +180,7 @@ async def list_books(self, book_filter: BookFilter, pagination_params: Params) -
     )
 ```
 
-Explicit joins can repeat parent entities even with `selectinload`. For relationship-existence filters, prefer `.any()` / `.has()` (`EXISTS`). For an intentional join, use `.unique()` when the result needs distinct parent entities.
+Explicit joins can repeat parent entities even with `selectinload`. For relationship-existence filters, prefer `.any()` / `.has()` (`EXISTS`). For an intentional join, use `.unique()` when the result needs distinct parent entities; never add it before checking why rows repeat.
 
 ### Pagination
 
@@ -209,7 +209,7 @@ Result-level `.unique()` does not remove duplicate SQL rows before `LIMIT` / `OF
 
 ### List filters
 
-A list endpoint declares one `fastapi-filter` class in the module's `filters.py`. `BaseFilter` (`app/infrastructure/db/filters.py`, code in `references/setup.md`) rejects sorting outside `allowed_order_by_fields` and escapes `search`:
+A list endpoint declares one `fastapi-filter` class in the module's `filters.py`, never a hand-written `_apply_filters` or `sort_by` / `sort_order` schema. `BaseFilter` (`app/infrastructure/db/filters.py`, code in `references/setup.md`) rejects sorting outside `allowed_order_by_fields` and escapes `search`:
 
 ```python
 class AuthorFilter(BaseFilter):
@@ -226,7 +226,7 @@ class AuthorFilter(BaseFilter):
 ```
 
 - Fields are `<column>` or `<column>__<operator>` (`neq`, `gt`, `gte`, `lt`, `lte`, `in`, `not_in`, `isnull`)
-- `search` runs `ILIKE '%value%'` on each of `search_model_fields`. No `__like` / `__ilike` fields: a value without `%` raises a `DeprecationWarning`
+- Case-insensitive text search is `search` or `icontains`, never `==`: `search` runs `ILIKE '%value%'` on each of `search_model_fields`. No `__like` / `__ilike` fields: a value without `%` raises a `DeprecationWarning`
 - A condition the operators cannot express (a full-name match) comes from its own route parameter, not a filter field, between `filter()` and `sort()`: `query.filter(full_name.icontains(name, autoescape=True))`
 
 Both timestamp bounds include the supplied instant. Require timezone-aware values in the filter so the comparison is independent of the database session’s time zone.
@@ -243,32 +243,10 @@ Never hand-write migration files. Ensure `migrations/env.py` imports all models 
 
 ## Testing
 
-See `references/testing.md` for testcontainers-backed database isolation: session-scoped Postgres container,
+Never replace Postgres with SQLite or mocks. See `references/testing.md` for testcontainers-backed database isolation: session-scoped Postgres container,
 migration-backed engine fixture, function-scoped rollback session, and startup-migration disabling.
 Import the container as `from testcontainers.community.postgres import PostgresContainer`; the old
 `testcontainers.postgres` path raises a `DeprecationWarning`, which fails a suite run with `filterwarnings = ["error"]`.
-
-## Red Flags — STOP
-
-These mean the database boundary is drifting. Stop and apply the named rule:
-
-| About to… | Rule to apply |
-|---|---|
-| Add `Column(...)` instead of `Mapped[]` / `mapped_column()` | Models — use SQLAlchemy 2.0 style |
-| Leave `String` length implicit | Models — match schema `max_length` with explicit `String(N)` |
-| Declare `relationship(...)` without `lazy='raise'` | Loading relationships — every relationship is opt-in per query; no implicit loads |
-| Touch a relationship attribute that the originating query did not eager-load | Loading relationships — add `.options(joinedload(...))` (to-one on a single fetch) or `.options(selectinload(...))` (collections, or a many-to-one on a list) to the query, do not work around the error |
-| Use `joinedload` on a collection, or on a many-to-one in a list / paginated query | Loading relationships — use `selectinload`; `joinedload` is only for one-to-one, or a to-one on a single-object fetch |
-| Add `.unique()` without checking why rows repeat | Loading relationships — inspect the query first; `selectinload` does not prevent duplication from explicit joins |
-| Soften `lazy='raise'` to `'select'` / `'raise_on_sql'` to make an error go away | Loading relationships — the rule stands; fix the originating query, do not weaken the model |
-| Hand-write a migration without autogenerate | Migrations — run `make migration MSG="..."` first |
-| Add a repository layer between services and SQLAlchemy | Usage — services own queries directly |
-| Paginate with manual `limit` / `offset` math | Pagination — use `apaginate()` with a transformer |
-| Use `==` for requested case-insensitive text search | List filters — use `search` or `icontains` |
-| Hand-write `_apply_filters` or a `sort_by` / `sort_order` schema | List filters — declare a `BaseFilter` subclass |
-| Move request-scoped `commit()` / `rollback()` from the session provider into CRUD service methods | Setup — keep request transaction ownership in `open_db_session()`; see `references/setup.md` |
-| Wrap a single-statement CRUD write in `begin_nested()` / SAVEPOINT for "safety" or "test rollback" | Service Query Patterns — `begin_nested()` is for partial rollback inside a larger transaction; for test isolation use `join_transaction_mode='create_savepoint'` in the fixture |
-| Replace Postgres tests with SQLite or mocks | Testing — use testcontainers; see `references/testing.md` |
 
 ## Gotchas
 

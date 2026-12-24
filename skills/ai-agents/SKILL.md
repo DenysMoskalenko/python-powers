@@ -145,7 +145,7 @@ Rules outperform descriptions ("Use X for Y" beats "You can use X"). Pass it as 
 
 ## Model registry
 
-A `type` alias mapping model names to fully constructed `Model` instances, built in `app/infrastructure/llms/llm_models.py` beside the provider wiring:
+A `type` alias mapping model names to fully constructed `Model` instances, built in `app/infrastructure/llms/llm_models.py` beside the provider wiring; inject the providers, never construct them here:
 
 ```python
 from typing import Annotated
@@ -286,29 +286,13 @@ async def create_response(
 
 ## Testing
 
-See `references/testing.md` for the full test pattern: blocking real model requests, `TestModel` fixture, `FunctionModel` for deterministic responses, and `agent.override()` for per-test model swaps.
+See `references/testing.md` for the full test pattern: blocking real model requests, `TestModel` fixture, `FunctionModel` for deterministic responses (select the output tool by name), and `agent.override()` for per-test model swaps (a `with` block that restores the original model).
 
 ## Provider-specific behavior
 
-See `references/providers.md` for provider-specific model settings (Bedrock caching) and provider error mapping tests (`ModelHTTPError`, `ModelAPIError` → HTTP status mapping). With a Bedrock model, a `botocore.exceptions.BotoCoreError` such as `NoCredentialsError` reaches the app unwrapped and needs its own handler.
-
-## Red Flags — STOP
-
-These mean the agent boundary is drifting. Stop and apply the named rule:
-
-| About to… | Rule to apply |
-|---|---|
-| Import a service directly inside an agent tool | Agent dependencies — tools use `ctx.deps` only |
-| Write a system prompt as "You can use..." | System prompts — write rules as "Use X for Y" |
-| Set `retries > 0` on the agent | Agent factory — use `retries=0` so failures surface |
-| Construct a provider (`BedrockProvider`, `OpenAIProvider`) inside the model registry | Model registry — inject providers from `infrastructure/llms/` |
-| Let tests run without `ALLOW_MODEL_REQUESTS = False` | Testing — block real model requests globally |
-| Pick among several output tools by index or schema keys | Testing — select the intended tool by name |
+See `references/providers.md` for provider-specific model settings (one `isinstance` branch per provider, e.g. `BedrockModelSettings` for caching) and provider error mapping tests (`ModelHTTPError`, `ModelAPIError` → HTTP status mapping). With a Bedrock model, a `botocore.exceptions.BotoCoreError` such as `NoCredentialsError` reaches the app unwrapped and needs its own handler.
 
 ## Gotchas
 
 - `sequential=True` serializes tool calls within one agent run; concurrent runs need separate sessions. It does not coordinate tasks started inside a tool.
 - `ALLOW_MODEL_REQUESTS = False` must be in `pytest_configure`
-- Agent tools access services through `ctx.deps` only — never import at module level
-- `agent.override()` is scoped to a `with` block; original model is restored automatically
-- Provider-specific model settings (e.g., `BedrockModelSettings`) live in one `isinstance` branch per provider in the settings builder (`references/providers.md`)

@@ -170,12 +170,7 @@ The malware check compares locked packages against OSV malware advisories and fa
 
 ## Gotchas
 
-- `uv add` respects compatibility constraints and existing locked versions; it does not automatically upgrade every package to its latest release
-- `uv run` is required even with an activated venv if you want consistent behavior in CI
-- ruff replaces black, isort, and most flake8 plugins — don't add those separately
 - ty does not read mypy error codes: `# type: ignore[assignment]` suppresses nothing. Use `# ty: ignore[<rule>]` (or `# type: ignore[ty:<rule>]`); a bare `# type: ignore` silences every diagnostic on the line
-- Treat `make` targets as optional convenience wrappers, not as part of Python itself — some projects expose only direct `uv run ...` commands
-- If a tool requires its own config file, keep it there instead of forcing everything into `pyproject.toml`
 - `uv audit` queries OSV over the network; offline it errors instead of passing
 - `no-build = true` blocks a dependency that ships only a source distribution. `no-binary-package = ["<package>"]` exempts it; `no-build-package` only adds to the block list
 - Adding `exclude-newer` to an existing project makes `--locked` fail until `uv lock` runs, and that run downgrades anything younger than the cooldown, or fails if the constraint allows nothing older. Afterwards `uv.lock` stores the span, so only a new resolution moves the cutoff
