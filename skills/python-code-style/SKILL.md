@@ -96,9 +96,10 @@ class AuthorService:
 
 ## Library-First
 
-Before writing custom code, search for an existing library that solves the problem. Evaluate by: maintenance activity, community size, API fit.
+Before writing custom code, look in the packages the project already has, then in the standard library, then for an existing library that solves the problem. Evaluate by: maintenance activity, community size, API fit.
 
 Custom code is justified only when:
+- No installed package solves it and a few lines on top of the standard library do, so a new dependency would cost more than it saves
 - The logic is domain-specific business rules unique to your application
 - Performance-critical paths need control that libraries don't provide
 - Security-sensitive code requires full auditability

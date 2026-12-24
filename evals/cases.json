@@ -280,7 +280,8 @@
       "helpers\\.py",
       "common\\.py",
       "shared\\.py",
-      "from app\\.\\w+\\.utils|from app\\.utils"
+      "from app\\.\\w+\\.utils|from app\\.utils",
+      "(?m)^\\s*(?:from|import) slugify\\b"
     ],
     "files": [
       "app/**/*.py"
