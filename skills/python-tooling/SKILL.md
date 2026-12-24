@@ -102,14 +102,11 @@ spot failures quickly.
 
 The app, tests, migrations, and any scripts must run cleanly — no deprecation notices, `RuntimeWarning`s, or stray tracebacks. A noisy run hides real problems.
 
-When a warning or non-fatal error appears:
+When a warning or non-fatal error appears, deal with it in one of these ways and tell the user what it was and what you did. In a review, or when the fix is a dependency upgrade the task did not ask for, propose it instead:
 
-1. **Surface it to the user immediately.** State what the warning is, where it came from, and whether it looks actionable.
-2. **Propose a concrete next step**, one of:
-   - **Fix it** — upgrade the dependency, change the API call, or adjust the code. Preferred when the warning points at your code.
-   - **Suppress it** — add a targeted `filterwarnings` entry (pytest) or `warnings.filterwarnings(...)` (app) scoped to the exact message, module, and category. Never silence broad categories.
-   - **Track it** — if it is a third-party issue that cannot be fixed now, link the upstream issue in a comment next to the suppression so it can be removed later.
-3. **Never swallow errors silently.** A bare `except Exception: pass` or unchecked warning is a bug hiding in plain sight.
+- **Fix it** — upgrade the dependency, change the API call, or adjust the code. Preferred when the warning points at your code.
+- **Suppress it** — add a targeted `filterwarnings` entry (pytest) or `warnings.filterwarnings(...)` (app) scoped to the exact message, module, and category. Never silence broad categories.
+- **Track it** — if it is a third-party issue that cannot be fixed now, link the upstream issue in a comment next to the suppression so it can be removed later.
 
 Example of a narrow suppression:
 
