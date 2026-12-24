@@ -89,8 +89,8 @@ For every change:
 - Re-read the complete changed section after editing.
 - Verify links and local paths you touched exist.
 - When touching a `SKILL.md` or a reference file, run the checks `skill-writer` lists
-  before handing off (frontmatter parses, fences tagged, paths exist, budgets).
-- Run `claude plugin validate .` when touching a manifest; it validates
+  before handing off (`uv run evals/check_skills.py`, paths exist, budgets).
+- Run `claude plugin validate --strict .` when touching a manifest; it validates
   `.claude-plugin/marketplace.json` and the `plugin.json` it lists, not the Codex
   or Cursor manifests.
 - Report exactly what you changed and what you verified.

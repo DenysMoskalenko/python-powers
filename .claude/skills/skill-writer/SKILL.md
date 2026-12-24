@@ -186,12 +186,12 @@ Use RED-GREEN-REFACTOR for new skills and meaningful edits:
 ### Checks before handing off
 
 ```bash
-claude plugin validate .                                   # marketplace.json and the plugin.json it lists
+claude plugin validate --strict .                          # marketplace.json and the plugin.json it lists
 find skills/<name> -name '*.md' -exec wc -w -l {} +        # line and word budgets
-uv run --with pyyaml python -c "import sys, yaml; s = sys.stdin.read(); assert s.startswith('---\n'), 'line 1 must be ---'; print(yaml.safe_load(s[4:s.index('\n---', 3)]))" < skills/<name>/SKILL.md
+uv run evals/check_skills.py                               # frontmatter, budgets, references, manifest versions
 ```
 
-The third command prints the parsed frontmatter, or the YAML error. Then confirm by reading: no extra frontmatter keys, every fence with a language tag, every path named in prose exists, every `references/*.md` linked from `SKILL.md`, `agents/openai.yaml` present.
+Then confirm by reading: every fence with a language tag, every path named in prose exists, and `evals/scenarios.md` and `evals/cases.json` still describe the behaviour you changed.
 
 ## Workflow: Creating a new skill
 
@@ -279,5 +279,5 @@ Mixing "endpoint", "route", and "path" in the same skill confuses the agent. Fix
 - `description` is injected into the system prompt — if triggers are vague, the skill does not load when needed
 - `references/*.md` files are NEVER auto-loaded; the main `SKILL.md` must link to them by path
 - Changes to `python-code-style` affect every domain skill's assumptions — review all siblings after editing it
-- A frontmatter Claude Code cannot read (an unbalanced quote, a blank line before the first `---`) drops the skill from the listing without an error, so it silently stops routing; `claude plugin validate .` does not catch it — the parse command in the checks does
+- Frontmatter that does not parse (an unbalanced quote, a blank line before the first `---`) fails silently: Codex drops the skill, Claude Code loads it without its description. `claude plugin validate --strict .` and `uv run evals/check_skills.py` catch both
 - This skill follows its own rules. If you edit THIS skill, re-run its own Red Flags table against the diff

@@ -85,6 +85,10 @@ codex plugin add python-powers@python-powers
 
 Start a new Codex thread after installation so the skills are loaded.
 
+Since 0.176, Codex shows the model only skill names. To let it choose by description, set
+`omit_skill_descriptions = false` under `[features]` in `~/.codex/config.toml` and restart Codex,
+or name the skill with `$`.
+
 ## Install As A Cursor Plugin
 
 This repository is also importable as a Cursor plugin. The Cursor plugin manifest
