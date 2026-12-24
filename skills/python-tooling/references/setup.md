@@ -45,7 +45,7 @@ indent-style = "space"
 docstring-code-format = true
 
 [tool.ruff.lint]
-select = [
+extend-select = [
     "E",     # Errors
     "F",     # Pyflakes
     "I",     # isort
