@@ -7,7 +7,7 @@ description: Use when adding an LLM, assistant, or chatbot endpoint to a FastAPI
 
 Patterns for building pydantic-ai agents integrated into FastAPI services. An agent is a module like any other (`app/domains/<feature>/`) — only its internals (builder, tools, prompt, agent/tool schemas) are agent-specific.
 
-> Requires Python 3.14+, pydantic-ai 2.41+, FastAPI.
+> Requires Python 3.14+, pydantic-ai 2.70+, FastAPI.
 > Examples use `app/` as the top-level package (the reference project's convention). Substitute your package name if different.
 
 **Related**: `python-code-style`, `fastapi-service`, `python-testing`, `project-scaffolding`.
@@ -105,7 +105,7 @@ Key patterns:
 - Tools call services from `ctx.deps`, never import globals
 - Tools sharing one `AsyncSession` through a service must each use `sequential=True` so their operations do not overlap. Tools using independent, concurrency-safe resources can run in parallel.
 - `retries=0` to fail fast; `retries` budgets tool-argument and output validation retries (never provider errors), and a retry hides a malformed call
-- No `temperature` with `thinking`: depending on the model, pydantic-ai drops it or the provider rejects the request; keep `max_tokens` above a fixed thinking budget (`'low'` is 2,048 tokens on Claude models without adaptive thinking)
+- No `temperature` on the models below: pydantic-ai drops it with a warning, with or without `thinking`; keep `max_tokens` above a fixed thinking budget (`'low'` is 2,048 tokens on Claude models without adaptive thinking)
 
 ## Tool input schemas
 
@@ -145,7 +145,7 @@ Rules outperform descriptions ("Use X for Y" beats "You can use X"). Pass it as 
 
 ## Model registry
 
-A `type` alias mapping model names to fully constructed `Model` instances, built in `app/infrastructure/llms/llm_models.py` beside the provider wiring:
+A `type` alias mapping model names to fully constructed `Model` instances, built in `app/infrastructure/llms/llm_models.py` beside the provider wiring; inject the providers, never construct them here:
 
 ```python
 from typing import Annotated
@@ -174,8 +174,8 @@ def get_llm_models_registry(
         AIModelName.SONNET_5_5: BedrockConverseModel(
             provider=bedrock_provider, model_name=settings.BEDROCK.model_sonnet_5_5
         ),
-        AIModelName.GPT_6_1_SOL: OpenAIResponsesModel(
-            provider=openai_provider, model_name=settings.OPENAI.gpt_6_1_sol_model_name
+        AIModelName.GPT_6_2_SOL: OpenAIResponsesModel(
+            provider=openai_provider, model_name=settings.OPENAI.gpt_6_2_sol_model_name
         ),
     }
 ```
@@ -189,7 +189,7 @@ from enum import StrEnum
 
 
 class AIModelName(StrEnum):
-    GPT_6_1_SOL = 'gpt-6.1-sol'
+    GPT_6_2_SOL = 'gpt-6.2-sol'
     SONNET_5_5 = 'sonnet-5.5'
 ```
 
@@ -286,29 +286,13 @@ async def create_response(
 
 ## Testing
 
-See `references/testing.md` for the full test pattern: blocking real model requests, `TestModel` fixture, `FunctionModel` for deterministic responses, and `agent.override()` for per-test model swaps.
+See `references/testing.md` for the full test pattern: blocking real model requests, `TestModel` fixture, `FunctionModel` for deterministic responses (select the output tool by name), and `agent.override()` for per-test model swaps (a `with` block that restores the original model).
 
 ## Provider-specific behavior
 
-See `references/providers.md` for provider-specific model settings (Bedrock caching) and provider error mapping tests (`ModelHTTPError`, `ModelAPIError` → HTTP status mapping). With a Bedrock model, a `botocore.exceptions.BotoCoreError` such as `NoCredentialsError` reaches the app unwrapped and needs its own handler.
-
-## Red Flags — STOP
-
-These mean the agent boundary is drifting. Stop and apply the named rule:
-
-| About to… | Rule to apply |
-|---|---|
-| Import a service directly inside an agent tool | Agent dependencies — tools use `ctx.deps` only |
-| Write a system prompt as "You can use..." | System prompts — write rules as "Use X for Y" |
-| Set `retries > 0` on the agent | Agent factory — use `retries=0` so failures surface |
-| Construct a provider (`BedrockProvider`, `OpenAIProvider`) inside the model registry | Model registry — inject providers from `infrastructure/llms/` |
-| Let tests run without `ALLOW_MODEL_REQUESTS = False` | Testing — block real model requests globally |
-| Resolve output tools in mocks by list index | Testing — resolve output tools by schema keys |
+See `references/providers.md` for provider-specific model settings (one `isinstance` branch per provider, e.g. `BedrockModelSettings` for caching) and provider error mapping tests (`ModelHTTPError`, `ModelAPIError` → HTTP status mapping). With a Bedrock model, a `botocore.exceptions.BotoCoreError` such as `NoCredentialsError` reaches the app unwrapped and needs its own handler.
 
 ## Gotchas
 
 - `sequential=True` serializes tool calls within one agent run; concurrent runs need separate sessions. It does not coordinate tasks started inside a tool.
-- `ALLOW_MODEL_REQUESTS = False` must be in `pytest_configure` before any agent import
-- Agent tools access services through `ctx.deps` only — never import at module level
-- `agent.override()` is scoped to a `with` block; original model is restored automatically
-- Provider-specific model settings (e.g., `BedrockModelSettings`) live in one `isinstance` branch per provider in the settings builder (`references/providers.md`)
+- `ALLOW_MODEL_REQUESTS = False` must be in `pytest_configure`

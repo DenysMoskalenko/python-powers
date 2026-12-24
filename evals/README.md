@@ -6,7 +6,7 @@ Runnable trigger and behaviour checks for the skills in `skills/`. They answer t
 
 - Python 3.14+ for the full suite. Selections without fixture-scope checks also run on Python 3.11–3.13.
 - An authenticated `claude` CLI, verified against 2.1.310. `--max-turns` is a hidden flag (absent from `claude --help`, still supported); if a CLI upgrade drops it, every run errors at once.
-- Budget. A full default run is 65 arms — 25 trigger cases plus 20 behaviour cases in two arms — about $15 on the default model, scaling with `--runs`. Per run, roughly $0.05–0.6.
+- Budget. A full default run is 61 arms — 25 trigger cases plus 18 behaviour cases in two arms — about $22 on Opus 5.6 or $11 on Sonnet 5.6, scaling with `--runs`. Per run, roughly $0.05–1.5.
 
 ## Run
 
@@ -67,6 +67,7 @@ For a paid comparison, get approval and use the same affected cases, model, sett
 - `final_command` is a regex for the command prefix in a plan-only answer. The final answer must present one matching command. It may start with `cd DIR &&` and use backslash continuations or shell quoting. Each `must` or `must_not` regex matches a whole argument. Conflicting or repeated assignments fail the case.
 - `fixture_scopes` maps each required pytest fixture scope to a regex for its implementation. The grader inspects the fixture and local helper functions it calls without importing generated code. Omitted scope means function scope. A syntax error in a generated fixture is reported with its path and line number.
 - `must_commands` checks commands that a mixed file-and-command task also asks for. A command presented on its own line in the final response or attempted with Bash counts even when execution is denied.
+- Claude Code refuses to write `.pre-commit-config.yaml` in a headless run, so a case that needs it leaves `files` out and anchors its patterns to lines only that file has (`entry: …`).
 - Cases without `files` or `final_command` retain transcript grading. Their `must` regexes may match Write/Edit payloads, fenced code or attempted Bash commands. Their `must_not` regexes search each Write/Edit payload separately.
 - `note`: free text the runner ignores. Use it to record couplings, such as a pinned SHA that also lives in a skill.
 

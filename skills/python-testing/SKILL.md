@@ -16,7 +16,7 @@ Testing patterns for FastAPI services. Scoped to HTTP/API testing, shared test f
 
 Prefer API-level tests over isolated unit tests. Test through HTTP endpoints using `AsyncClient` — this exercises the full stack (routes, DI, serialization, validation, error handling) in one shot.
 
-Mock only what you cannot control: external services (LLMs, third-party APIs, cloud providers). Prefer real infrastructure (testcontainers) over in-memory fakes for databases and message brokers.
+Mock only what you cannot control: external services (LLMs, third-party APIs, cloud providers). With pydantic-ai agents, block real LLM calls with `ALLOW_MODEL_REQUESTS = False` (see `ai-agents`). Prefer real infrastructure (testcontainers) over in-memory fakes for databases and message brokers; never swap Postgres for SQLite.
 
 ## Test Data Factories
 
@@ -126,7 +126,7 @@ async def test_success(self, session: AsyncSession, client: AsyncClient) -> None
     assert actual == expected
 ```
 
-- `model_dump(mode='json')` for JSON-serializable dict (handles dates, UUIDs)
+- `model_dump(mode='json')` for JSON-serializable dict (handles dates, UUIDs, enums); without it a date or UUID fails with `TypeError`
 - Merge payload with server-generated fields (`id`, timestamps) and computed fields (`name`) for full comparison
 - `model_validate` to confirm the response matches the expected schema
 
@@ -237,7 +237,7 @@ async def client(app: FastAPI) -> AsyncGenerator[AsyncClient]:
         yield client
 ```
 
-Session-scoped — one app and client per test session. The `_engine` dependency comes from the database skill's fixtures. Session-scoped async fixtures need both session loop-scope settings in the pytest configuration (see `python-tooling`); without them the fixtures fail at setup or run on a different event loop than the tests.
+Session-scoped — one app and client per test session. Keep per-test state in function-scoped fixtures. The `_engine` dependency comes from the database skill's fixtures. Session-scoped async fixtures need both session loop-scope settings in the pytest configuration (see `python-tooling`); without them the fixtures fail at setup or run on a different event loop than the tests.
 
 The HTTP transport does not run ASGI lifespan events. If a test needs startup resources or state yielded by lifespan, add `asgi-lifespan` to the test dependencies. In the client fixture wrap the `AsyncClient` block in `async with LifespanManager(app) as manager:` (from `asgi_lifespan`) and use `ASGITransport(app=manager.app)`. Startup then runs before the request, and shutdown runs when the fixture exits.
 
@@ -247,31 +247,13 @@ Minimum 90% coverage enforced:
 
 ```bash
 make test-coverage
-# uv run pytest --cov=app --cov-report=term-missing --cov-report=html --cov-fail-under=90
+# uv run pytest --cov=app --cov-report=term-missing --cov-report=html --cov-fail-under=90 --cov-precision=2
 ```
 
 Run before opening PRs.
 
-## Red Flags — STOP
-
-These mean the test strategy is wrong. Stop and reconsider:
-
-| About to… | Fix |
-|---|---|
-| Mock `AuthorService` in an API test | Use real service; mock only external I/O (LLMs, third-party APIs) |
-| Use an in-memory SQLite fake instead of testcontainers Postgres | See `postgres-database` skill |
-| Extract an assertion helper after seeing duplication twice | Wait for the 5th repetition; tests benefit from being explicit |
-| Forget `model_dump(mode='json')` on a payload with dates/UUIDs | The request fails with `TypeError` (dates and UUIDs are not JSON-serializable); always use `mode='json'` for HTTP |
-| Share mutable state across tests via module-level fixtures | Fixtures must be function-scoped or produce fresh state |
-| Call a real LLM from a test | Block with `ALLOW_MODEL_REQUESTS = False`; see `ai-agents` |
-| Write `test_stuff()` without `test_success` / `test_fail_<reason>` | Rename — the test name is documentation |
-
 ## Gotchas
 
-- `factory_use_construct` defaults to `False`, so `.build()` already runs pydantic validators; `factory_use_construct=True` skips them
-- The default `get_session` override returns a sentinel; accessing session methods without the `session` fixture raises an `AttributeError`
-- Session-scoped `app` and `client` fixtures mean the FastAPI app is created once and shared across all tests
-- `model_dump(mode='json')` is required for proper serialization of dates, UUIDs, and enums in test assertions
 - Two factory builds can draw the same value for a unique column and fail with a unique violation once in many runs; a test that creates several rows passes distinct values for the unique fields (`create_test_author(session, first_name='Jane')`)
 - Rows created in one test share `created_at` and `updated_at`: PostgreSQL `now()` is the transaction start and the whole test is one transaction. Do not assert an order or "updated later" from them; sort by another field or compare as sets
 - `freezegun` moves Python's clock only; a `server_default=func.now()` column still gets the database time

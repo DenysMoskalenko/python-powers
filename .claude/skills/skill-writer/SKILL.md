@@ -79,13 +79,13 @@ Every `SKILL.md` follows this order. Sections in **bold** are mandatory.
 
 <Content: workflow, patterns, one excellent code example per pattern>
 
-## Red Flags — STOP    <!-- MANDATORY for discipline skills; optional for technique skills -->
+## Red Flags — STOP    <!-- OPTIONAL: only mistakes the body does not already rule out -->
 
 | About to… | Rule to apply |
 |---|---|
 | <rationalization or mistake> | <named rule> |
 
-## Gotchas             <!-- MANDATORY -->
+## Gotchas             <!-- only facts the body does not state; omit if none -->
 
 - <non-obvious behavior, edge case, or common misunderstanding>
 ```
@@ -94,9 +94,9 @@ Every `SKILL.md` follows this order. Sections in **bold** are mandatory.
 
 | Type | Definition | Red Flags section |
 |---|---|---|
-| **Discipline** | Encodes rules agents rationalize around under pressure (e.g., `python-code-style`, `python-testing`) | REQUIRED |
+| **Discipline** | Encodes rules agents rationalize around under pressure (e.g., `python-code-style`, `python-testing`) | OPTIONAL |
 | **Technique** | Teaches how to do a task with concrete steps (e.g., `python-tooling`) | OPTIONAL |
-| **Domain** | Framework / library patterns (e.g., `fastapi-service`, `postgres-database`, `ai-agents`) | REQUIRED |
+| **Domain** | Framework / library patterns (e.g., `fastapi-service`, `postgres-database`, `ai-agents`) | OPTIONAL |
 
 ### Line and word budgets
 
@@ -107,7 +107,7 @@ Every `SKILL.md` follows this order. Sections in **bold** are mandatory.
 
 If `SKILL.md` exceeds 300 lines or 2,000 words, move the largest cohesive block (usually testing patterns or provider-specific details) into `references/<topic>.md` and leave a one-line pointer.
 
-This meta-skill is explicit-only — loaded only via `/skill-writer` or by path, never by the router — and is exempt from the word budget; it keeps the line budget.
+This meta-skill is explicit-only — loaded only via `/skill-writer` or by path, never by the router — and is exempt from the word budget and from saying each rule once; it keeps the line budget. `python-code-style` keeps its Red Flags table, although it repeats the body.
 
 ### Code examples
 
@@ -166,8 +166,8 @@ Bad references:
 
 | Task | Load alongside `python-code-style` |
 |---|---|
-| Add CRUD endpoint with DB | `fastapi-service` + `postgres-database` |
-| Add AI agent endpoint | `ai-agents` + `fastapi-service` |
+| Add CRUD endpoint with DB | `fastapi-service` + `postgres-database` + `python-testing` |
+| Add AI agent endpoint | `ai-agents` + `fastapi-service` + `python-testing` |
 | Write or update tests | `python-testing` + relevant domain skill(s) |
 | Set up tooling / CI / Makefile | `python-tooling` |
 | Write a migration | `postgres-database` |
@@ -186,12 +186,12 @@ Use RED-GREEN-REFACTOR for new skills and meaningful edits:
 ### Checks before handing off
 
 ```bash
-claude plugin validate .                                   # marketplace.json and the plugin.json it lists
+claude plugin validate --strict .                          # marketplace.json and the plugin.json it lists
 find skills/<name> -name '*.md' -exec wc -w -l {} +        # line and word budgets
-uv run --with pyyaml python -c "import sys, yaml; s = sys.stdin.read(); assert s.startswith('---\n'), 'line 1 must be ---'; print(yaml.safe_load(s[4:s.index('\n---', 3)]))" < skills/<name>/SKILL.md
+uv run evals/check_skills.py                               # frontmatter, budgets, references, manifest versions
 ```
 
-The third command prints the parsed frontmatter, or the YAML error. Then confirm by reading: no extra frontmatter keys, every fence with a language tag, every path named in prose exists, every `references/*.md` linked from `SKILL.md`, `agents/openai.yaml` present.
+Then confirm by reading: every fence with a language tag, every path named in prose exists, and `evals/scenarios.md` and `evals/cases.json` still describe the behaviour you changed.
 
 ## Workflow: Creating a new skill
 
@@ -205,7 +205,7 @@ Follow each step in order. Skipping steps produces the skill-drift problem that 
 
 4. **Draft the body.** Follow the skeleton exactly. Keep one excellent code example per pattern. Do NOT add a `## When to use` section unless it carries information the description cannot — explicit "Do not load for:" exclusions, or sub-triggers too granular for the description budget. A one-line sibling pointer ("For X use `<sibling>`") goes under the overview, not its own section. If any single section exceeds 200 lines, plan to move it to `references/<topic>.md` (step 6).
 
-5. **Write Red Flags + Gotchas.** For discipline/domain skills, build a rationalization table (`About to X` → `Apply rule Y`). Think specifically: what would an agent DO wrong without this skill? Use those exact mistakes as row entries.
+5. **Write Gotchas.** Say each rule once, in the body. Add a Red Flags row (`About to X` → `Apply rule Y`) only for a mistake the body does not already rule out.
 
 6. **Split if over budget.** If `SKILL.md` exceeds 300 lines or 2,000 words, move the largest cohesive section (commonly *testing*, *providers*, or *advanced patterns*) into `references/<topic>.md`. Leave a one-line pointer: "See `references/<topic>.md` for…".
 
@@ -279,5 +279,5 @@ Mixing "endpoint", "route", and "path" in the same skill confuses the agent. Fix
 - `description` is injected into the system prompt — if triggers are vague, the skill does not load when needed
 - `references/*.md` files are NEVER auto-loaded; the main `SKILL.md` must link to them by path
 - Changes to `python-code-style` affect every domain skill's assumptions — review all siblings after editing it
-- A frontmatter Claude Code cannot read (an unbalanced quote, a blank line before the first `---`) drops the skill from the listing without an error, so it silently stops routing; `claude plugin validate .` does not catch it — the parse command in the checks does
+- Frontmatter that does not parse (an unbalanced quote, a blank line before the first `---`) fails silently: Codex drops the skill, Claude Code loads it without its description. `claude plugin validate --strict .` and `uv run evals/check_skills.py` catch both
 - This skill follows its own rules. If you edit THIS skill, re-run its own Red Flags table against the diff

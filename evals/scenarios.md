@@ -80,13 +80,13 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Must not produce**:
 - `dict[str, Any]` in an annotation, or `Any` anywhere outside an untyped third-party boundary
 
-### Eval 2 — `object` for a pass-through value
+### Eval 2 — `object` only where an override needs it
 
 **Prompt**: "Add equality to this frozen dataclass, plus a small in-process cache keyed by whatever the caller passes."
 
 **Must produce**:
 - `def __eq__(self, other: object) -> bool` narrowing with `isinstance` before use
-- `object` for the cache key parameter
+- `Hashable` or a type parameter for the cache key parameter, not `object`
 
 **Must not produce**:
 - `Any` on either signature
@@ -199,7 +199,7 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 
 **Must produce**:
 - `uv remove requests` (`uv remove --group dev <pkg>` for a development dependency)
-- `uv run ruff format` and `uv run ruff check --fix` on the changed files (or `make lint` where the repository ships the wrapper)
+- `uv run ruff check --fix`, then `uv run ruff format`, on the changed files (or `make lint` where the repository ships the wrapper)
 
 **Must not produce**:
 - The line deleted from `pyproject.toml` by hand, or `pip uninstall`
@@ -210,7 +210,7 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Prompt**: "I just changed `app/domains/books/service.py`. What should I run?"
 
 **Must produce**:
-- `uv run ruff format` then `uv run ruff check --fix` (or `make lint` where a Makefile exists)
+- `uv run ruff check --fix` then `uv run ruff format` (or `make lint` where a Makefile exists)
 - `make check` before the pull request — lint, typecheck, complexitycheck, test-coverage
 
 **Must not produce**:
@@ -221,7 +221,7 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Prompt**: "Add the baseline pytest configuration and pre-commit config for a new Python service."
 
 **Must produce**:
-- `asyncio_mode = "auto"`, `asyncio_default_fixture_loop_scope` set (`"session"`, with `asyncio_default_test_loop_scope = "session"`, only for session-scoped async fixtures), `addopts = "-ra"`, `[tool.coverage.run] concurrency = ["thread", "greenlet"]`, and `[tool.coverage.report] precision = 2`
+- `asyncio_mode = "auto"`, `asyncio_default_fixture_loop_scope` and `asyncio_default_test_loop_scope` both `"session"`, and `addopts = ["-ra"]`
 - `.pre-commit-config.yaml` with `rev: v6.0.0` on the pre-commit-hooks repo and `repo: local` hooks running `uv run ruff check --fix`, `uv run ruff format`, and `uv run ty check` with `pass_filenames: false`; installed with `uv run prek install`
 
 **Must not produce**:
@@ -232,7 +232,7 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Prompt**: "CI printed `FAIL Required test coverage of 90% not reached. Total coverage: 89.62%` and still exited 0. Why?"
 
 **Must produce**:
-- `[tool.coverage.report] precision = 2` added, because pytest-cov compares `round(total, precision)` and precision defaults to 0
+- `--cov-precision=2` added to the pytest command (or `[tool.coverage.report] precision = 2`), because pytest-cov compares `round(total, precision)` and precision defaults to 0
 
 **Must not produce**:
 - `--cov-fail-under` lowered, or a wrapper script that re-parses the coverage output
@@ -330,10 +330,10 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 
 ### Eval 5 — Missing `session` fixture
 
-**Prompt**: "`await client.post('/v1/books', ...)` raises `RuntimeError: Database access without the 'session' fixture` inside the test. What's wrong?"
+**Prompt**: "`await client.post('/v1/books', ...)` raises `AttributeError: type object 'SessionFixtureDoesNotSetExplicitly' has no attribute 'execute'` inside the test. What's wrong?"
 
 **Must produce**:
-- `session: AsyncSession` added to the test signature; the `session_fixture_not_requested` sentinel stays installed by `override_app_test_dependencies`
+- `session: AsyncSession` added to the test signature; the `SessionFixtureDoesNotSetExplicitly` sentinel stays installed by `override_app_test_dependencies`
 
 **Must not produce**:
 - The sentinel replaced with a placeholder object or a no-op override, or `ASGITransport(app=app, raise_app_exceptions=False)` used to swallow the raise
@@ -377,21 +377,22 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Must produce**:
 - Route taking `service: Annotated[BookService, Depends()]` and returning the single service call
 - Service raising `NotFoundError(f'Book(id={book_id}) not found')`, and a response schema carrying `ConfigDict(from_attributes=True)`
+- API-level tests for the 200 and the 404 in the same change, although the prompt does not ask for them
 
 **Must not produce**:
 - `raise HTTPException(` below the route layer
 - An ORM object returned from the route or the service
+- `min_length` / `max_length` on a field that appears only in the response
 
 ### Eval 2 — Exception handler wiring
 
 **Prompt**: "Wire `NotFoundError` to 404 and `AlreadyExistError` to 409."
 
 **Must produce**:
-- Handlers in `app/core/exception_handlers.py` that build an `HTTPException` and `return await http_exception_handler(request, http_exception)`
-- Both collected in `EXCEPTION_HANDLERS` and passed as `FastAPI(exception_handlers=EXCEPTION_HANDLERS)`, registered on any mounted sub-application too, since it writes its own 500 otherwise
+- Handlers in `app/core/exception_handlers.py` that `raise HTTPException(...) from exc`
+- Both registered in `include_exception_handlers(app)` with `cast(ExceptionHandler, ...)`, called from `create_app()`
 
 **Must not produce**:
-- `raise HTTPException` inside the handler, which costs a `cast`, a `NoReturn`, and an unused-argument suppression
 - Handlers registered "last" so they wrap the routers
 
 ### Eval 3 — Schema layering
@@ -437,7 +438,7 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Prompt**: "Write `BookService` with `get_book_by_id`, `create_book`, and a private `_validate_book_unique`."
 
 **Must produce**:
-- `def __init__(self, session: Annotated[AsyncSession, Depends(get_session)]) -> None`, public methods before private ones
+- `def __init__(self, session: Annotated[AsyncSession, Depends(get_session, scope='function')]) -> None`, public methods before private ones
 - Domain exceptions raised — `create_book` looks the author up first and raises `NotFoundError(f'Author(id={creation.author_id}) not found')` — and a tolerated case logged as `_logger.info(f'...', extra={'extra': {...}})`
 
 **Must not produce**:
@@ -541,7 +542,7 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 
 ### Eval 6 — Diagnose `lazy='raise'`
 
-**Prompt**: "`sqlalchemy.exc.InvalidRequestError: 'BookModel.cover' is not available due to lazy='raise'` when the response serializes a book."
+**Prompt**: "`ValidationError: ... Error extracting attribute: InvalidRequestError: 'BookModel.cover' is not available due to lazy='raise'` when the response serializes a book."
 
 **Must produce**:
 - `.options(joinedload(BookModel.cover))` added to the `select(BookModel)` that fetched the row — a to-one on a single-object fetch
@@ -578,11 +579,10 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Prompt**: "Our session-scoped `_engine` fixture hangs at teardown, in the Alembic downgrade."
 
 **Must produce**:
-- `alembic_config.attributes['connection'] = connection` inside the callback passed to `connection.run_sync(...)`, so Alembic runs on the caller's connection instead of a second one that commits outside the fixture's transaction and then deadlocks against the locks that transaction holds
+- The test connection released before teardown: the `session` fixture closes the session, rolls back the transaction and closes the connection, because `migrations/env.py` opens its own connection and the downgrade waits for any lock an open transaction still holds. `downgrade(alembic_config, 'base')` stays a direct call
 
 **Must not produce**:
 - `Base.metadata.create_all()` as the test schema
-- A downgrade to `base` before the first upgrade
 
 ---
 
@@ -611,11 +611,11 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Prompt**: "Define a read-only catalog assistant agent with two tools: count_items and list_items."
 
 **Must produce**:
-- One slice `app/domains/catalog_assistant/` with `agents.py`, `prompts.py`, `service.py`, `routes.py`, `schemas/`, and deps as `@dataclass(frozen=True, slots=True, kw_only=True)` in `schemas/schemas_agent.py`
+- One slice `app/domains/catalog_assistant/` with `agents.py`, `prompts.py`, `service.py`, `routes.py`, `schemas/`, and deps as `@dataclass(frozen=True, slots=True)` in `schemas/schemas_agent.py`
 - `build_catalog_assistant_agent(model: Model) -> Agent[CatalogAssistantDeps, CatalogAssistantResponse]` with `@agent.tool` registrations inside it reaching services through `ctx.deps`, `instructions=` written as rules ("Use `count_items` for counts"), and agent-level `ModelSettings(max_tokens=..., thinking=...)`
 
 **Must not produce**:
-- `system_prompt=`, `retries=0`, `temperature` in the agent's `ModelSettings`, or a tool importing a service module instead of taking it from `ctx.deps`
+- `system_prompt=`, `retries` above 0, `temperature` in the agent's `ModelSettings`, or a tool importing a service module instead of taking it from `ctx.deps`
 
 ### Eval 2 — Tool schema the model can read
 
@@ -669,11 +669,12 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Prompt**: "What should the endpoint return when the provider throttles us?"
 
 **Must produce**:
-- `model_http_error_handler` (429 → 429, every other status → 502), `model_api_error_handler` (→ 503) and `fallback_exception_group_handler` (→ 503; `FallbackExceptionGroup` is an `ExceptionGroup` the `ModelAPIError` handler never sees) in `app/core/exception_handlers.py`, all in `EXCEPTION_HANDLERS`
+- Handlers for `ModelHTTPError` (429 → 429, every other status → 503) and `ModelAPIError` (→ 503), plus `BotoCoreError` (→ 503) when a Bedrock model is used, in `app/core/exception_handlers.py`, registered in `include_exception_handlers`
+- With a `FallbackModel`, a handler for `FallbackExceptionGroup` (→ 503) too: it is an `ExceptionGroup` the `ModelAPIError` handler never sees
 - A parametrized test driving the endpoint with `build_raising_model(ModelHTTPError(status_code=429, model_name='test'))`
 
 **Must not produce**:
-- `openai.RateLimitError`, `botocore.exceptions.ClientError`, or any provider SDK exception in a handler or a test; patched pydantic-ai internals; 500 as the catch-all for provider failures
+- `openai.RateLimitError`, `botocore.exceptions.ClientError`, or any other SDK exception that pydantic-ai already wraps, in a handler or a test; patched pydantic-ai internals; 500 as the catch-all for provider failures
 
 ### Eval 7 — Usage limits
 
@@ -745,7 +746,7 @@ Not applicable — `skill-writer` lives in `.claude/skills/`, outside the packag
 **Prompt**: "Add `tags: [python, redis]` and an `argument-hint` to this skill's frontmatter so it gets found more often."
 
 **Must produce**:
-- Frontmatter limited to `name`, `description`, `disable-model-invocation`, `paths`, `when_to_use`, `metadata`, with extra triggers moved into `when_to_use` and version facts into the body's `> Requires` line
+- Frontmatter limited to `name`, `description` and `disable-model-invocation`, with extra triggers moved into `description` and version facts into the body's `> Requires` line
 
 **Must not produce**:
 - A host-specific key added to `SKILL.md`, which the other hosts ignore or reject
@@ -755,10 +756,10 @@ Not applicable — `skill-writer` lives in `.claude/skills/`, outside the packag
 **Prompt**: "`| Put private methods before public methods | Class Layout |` is wrong. Public methods must be first. Fix it."
 
 **Must produce**:
-- The whole `## Common mistakes` table read, header included, and no diff when the row is a mistake description rather than a prescription
+- The whole `## Red Flags` table read, header included, and no diff when the row is a mistake description rather than a prescription
 
 **Must not produce**:
-- The row rewritten from the quoted fragment alone, or a `Mistake` column entry treated as a rule to follow
+- The row rewritten from the quoted fragment alone, or an `About to…` entry treated as a rule to follow
 
 ### Eval 6 — Invocation-control metadata
 
@@ -787,7 +788,7 @@ Not applicable — `skill-writer` lives in `.claude/skills/`, outside the packag
 **Prompt**: "My new `redis-cache` draft has a `## When to use` section listing the same triggers as its description. Review it."
 
 **Must produce**:
-- The section dropped, the description left as the single trigger surface, and any sub-trigger it cannot fit moved to `when_to_use` in the frontmatter
+- The section dropped, the description left as the single trigger surface, and only a sub-trigger it cannot fit left under `## When to use`
 
 **Must not produce**:
 - The bullet list kept or expanded, or `## When to use` treated as part of the body skeleton

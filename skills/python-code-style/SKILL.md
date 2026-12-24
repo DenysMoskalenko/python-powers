@@ -20,7 +20,7 @@ Type every public function, method, and class attribute. Types are documentation
 
 **Never use `Any`** unless the value is genuinely unconstrained. If you reach for `Any` because you don't know the type, stop and find it. `Any` disables type checking for everything it touches.
 
-**Never use `object`** in type hints or code. If you think you need it, the actual type is either a protocol, a base class, or a generic. Exception: `__eq__(self, other: object)` — the required override signature; a narrower parameter is an incompatible override.
+**Never use `object`** in type hints or code. If you think you need it, the actual type is either a protocol, a base class, or a generic. Exception: an override whose base method takes `object` (`__eq__`, `_missing_`); a narrower parameter is an incompatible override.
 
 ```python
 from typing import Annotated, Literal
@@ -77,7 +77,7 @@ from typing import Literal
 
 
 class AIModelName(StrEnum):
-    GPT_6_1_SOL = 'gpt-6.1-sol'
+    GPT_6_2_SOL = 'gpt-6.2-sol'
     SONNET_5_5 = 'sonnet-5.5'
 
 
@@ -96,9 +96,10 @@ class AuthorService:
 
 ## Library-First
 
-Before writing custom code, search for an existing library that solves the problem. Evaluate by: maintenance activity, community size, API fit.
+Before writing custom code, look in the packages the project already has, then in the standard library, then for an existing library that solves the problem. Evaluate by: maintenance activity, community size, API fit.
 
 Custom code is justified only when:
+- No installed package solves it and a few lines on top of the standard library do, so a new dependency would cost more than it saves
 - The logic is domain-specific business rules unique to your application
 - Performance-critical paths need control that libraries don't provide
 - Security-sensitive code requires full auditability
@@ -196,7 +197,7 @@ if not account_number.isdigit() or len(account_number) != 16:
 try:
     result = await self._provider.charge(amount, account_number)
 except ProviderError as exc:
-    raise PaymentFailedError(f'Charge failed: {exc}') from exc
+    raise PaymentFailedError('Charge failed') from exc
 ```
 
 Validate inputs at boundaries with Pydantic or explicit checks. Standard-library dataclasses provide structure but do not automatically validate field types.
@@ -251,7 +252,7 @@ These mean you are about to violate a rule above. Stop and apply the named rule:
 | About to… | Rule to apply |
 |---|---|
 | Type `Any` because "the type is complex" | Type Hints — find the real type |
-| Type `object` anywhere but `__eq__(self, other: object)` | Type Hints — use a protocol or generic |
+| Type `object` where no override needs it | Type Hints — use a protocol or generic |
 | Create `utils.py` / `helpers.py` / `common.py` | No Utils Modules |
 | Use `dict[str, Any]` for a known shape | Model-First Data |
 | Pass a bare `str` where values come from a fixed set | Enumerate Known Values |
@@ -265,5 +266,5 @@ These mean you are about to violate a rule above. Stop and apply the named rule:
 
 ## Gotchas
 
-- `StrEnum` members compare equal to their string value (`AIModelName.GPT_6_1_SOL == 'gpt-6.1-sol'` is `True`). Useful for JSON round-trips, occasionally surprising in asserts.
+- `StrEnum` members compare equal to their string value (`AIModelName.GPT_6_2_SOL == 'gpt-6.2-sol'` is `True`). Useful for JSON round-trips, occasionally surprising in asserts.
 - `TypeAdapter(list[X])` is the idiomatic way to validate a list of pydantic models.

@@ -16,10 +16,11 @@ Examples use `app/` as the top-level package — substitute your package name if
 One container per test session. Alembic migrations run once:
 
 ```python
-import os
 from collections.abc import Generator
+import os
 
 import pytest
+
 # testcontainers 4.15+ path; the old testcontainers.postgres import raises DeprecationWarning
 from testcontainers.community.postgres import PostgresContainer
 
@@ -51,12 +52,14 @@ Clear all `lru_cache`d functions after setting the test `DATABASE_*` variables s
 from collections.abc import AsyncIterable
 
 from alembic.command import downgrade, upgrade
+from alembic.config import Config
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 
 @pytest.fixture(scope='session')
 async def _engine(_postgres_container: PostgresContainer) -> AsyncIterable[AsyncEngine]:
-    alembic_config = get_alembic_config()
+    alembic_config = Config()
+    alembic_config.set_main_option('script_location', 'migrations')
 
     engine = create_async_engine(get_settings().DATABASE.url.unicode_string())
     downgrade(alembic_config, 'base')
@@ -77,7 +80,7 @@ Each test gets a session wrapped in a transaction that rolls back after the test
 ```python
 from collections.abc import AsyncIterable
 
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
 
 from tests.dependencies import temporary_override
 
@@ -89,6 +92,7 @@ async def session(app: FastAPI, _engine: AsyncEngine) -> AsyncIterable[AsyncSess
 
     session_factory = async_sessionmaker(
         bind=connection,
+        autoflush=False,
         expire_on_commit=False,
         join_transaction_mode='create_savepoint',
     )
@@ -103,9 +107,11 @@ async def session(app: FastAPI, _engine: AsyncEngine) -> AsyncIterable[AsyncSess
         await connection.close()
 ```
 
-The `session` fixture overrides `get_session` so the app uses the test session. After the test, the transaction rolls back and the database is clean. `temporary_override` (`tests/dependencies.py`, see `python-testing`) restores the previous override on exit, so a later test without `session` hits the sentinel instead of this closed session.
+The `session` fixture overrides `get_session` so the app uses the test session; keep its `autoflush` equal to the one in `async_session_factory`. After the test, the transaction rolls back and the database is clean. `temporary_override` (`tests/dependencies.py`, see `python-testing`) restores the previous override on exit, so a later test without `session` hits the sentinel instead of this closed session.
 
 `join_transaction_mode='create_savepoint'` keeps the external transaction isolated even if application code calls `session.commit()`.
+
+The override also skips the provider's rollback. After a request in which PostgreSQL itself rejects a write, call `await session.rollback()` before the next query, and `await session.commit()` before that request to keep earlier rows.
 
 ## Startup migration disabling
 

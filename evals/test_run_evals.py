@@ -79,18 +79,18 @@ class TestGrader(unittest.TestCase):
                 self.assertFalse(self.grade(name, invalid)['must'][requirement])
 
     def test_forbidden_patterns_cover_final_files_outside_required_globs(self) -> None:
-        name = 'beh-tooling'
-        target = self.work / 'pyproject.toml'
-        target.write_text('[project]\nname = "example"')
+        name = 'beh-agent-tools'
+        (self.work / 'app').mkdir()
+        (self.work / 'app' / 'agents.py').write_text('agent = None\n')
         extra = self.work / 'setup.sh'
-        extra.write_text('pip install python-json-logger\n')
-        self.assertFalse(self.grade(name)['must_not']['pip install'])
+        extra.write_text('system_prompt=\n')
+        self.assertFalse(self.grade(name)['must_not']['system_prompt='])
         attempt = {'type': 'tool_use', 'name': 'Write', 'input': {'content': extra.read_text()}}
-        extra.write_text('uv add python-json-logger\n')
+        extra.write_text('instructions=\n')
         (self.work / '.venv').mkdir()
-        (self.work / '.venv' / 'installed.py').write_text('pip install')
-        (self.work / 'data.bin').write_bytes(b'pip install\0')
-        self.assertTrue(self.grade(name, attempts=[attempt])['must_not']['pip install'])
+        (self.work / '.venv' / 'installed.py').write_text('system_prompt=')
+        (self.work / 'data.bin').write_bytes(b'system_prompt=\0')
+        self.assertTrue(self.grade(name, attempts=[attempt])['must_not']['system_prompt='])
 
     def test_postgres_fixtures_must_exist_at_the_requested_path(self) -> None:
         name = 'beh-testcontainers-import'

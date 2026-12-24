@@ -43,7 +43,7 @@ This ensures the correct virtualenv and dependencies are used regardless of shel
 ### Auditing Dependencies
 
 ```bash
-uv audit --locked
+uv audit --locked --preview-features audit-command
 ```
 
 Run it after adding or upgrading a dependency; the pre-commit hook and CI run it too. It checks every locked package, dev group included, against OSV advisories and exits non-zero on a finding; `--locked` fails instead of rewriting `uv.lock`. Fix a finding by moving the package to its "Fixed in" version: raise its pin in `pyproject.toml`, or run `uv lock --upgrade-package <package>` when the constraint already allows the fix; when a parent caps a transitive package below the fix, upgrade the parent. A fix younger than the `exclude-newer` cooldown stays filtered until you set `<package> = false` under `[tool.uv.exclude-newer-package]` for it and any package released in lockstep; remove the entry once the release ages past the cooldown. For an advisory with no fix yet, list its ID under `[tool.uv.audit] ignore-until-fixed` in `pyproject.toml`, which the hook and CI both read, so it resurfaces once a fix ships; never skip the hook. Load `references/setup.md` for the matching `[tool.uv]` settings.
@@ -56,7 +56,7 @@ separately unless the repo has a specific migration constraint.
 Baseline choices:
 - **120-character lines** — wide enough for modern screens, narrow enough for side-by-side diffs
 - **Single quotes** — less visual noise than double quotes
-- **Tests ignore S101** (assert), **ARG** (unused arguments), and **ANN** (annotations; fakes take `*args: Any`) — these are normal in test code
+- **Tests ignore S101** (assert), **ARG** (unused arguments), and **ANN** (annotations) — these are normal in test code
 - **isort integrated** — import sorting handled by ruff, no separate isort config needed
 
 Load `references/setup.md` when creating or changing the full ruff configuration.
@@ -92,9 +92,9 @@ Load `references/setup.md` when creating or changing the full ty configuration.
 Use pytest through the repo's wrapper or `uv run pytest`. Keep output compact enough to
 spot failures quickly.
 
-- Use `asyncio_mode = auto` so async tests run without `@pytest.mark.asyncio`
-- Use `addopts = -ra` for compact extra summaries of skipped, xfailed, and failed tests
-- Always set `asyncio_default_fixture_loop_scope`: unset, its deprecation warning aborts pytest 9.2+ under `filterwarnings = ["error"]`. Use `"function"`; switch it and `asyncio_default_test_loop_scope` to `"session"` only when you actually use session-scoped async fixtures — the fixture setting alone leaves function-scoped tests on a different event loop than the fixtures
+- Use `asyncio_mode = "auto"` so async tests run without `@pytest.mark.asyncio`
+- Use `addopts = ["-ra"]` for compact extra summaries of skipped, xfailed, and failed tests
+- Always set `asyncio_default_fixture_loop_scope`: unset, its deprecation warning aborts pytest 9.2+ under `filterwarnings = ["error"]`. Set it and `asyncio_default_test_loop_scope` to `"session"` when async fixtures are session-scoped, as `app` and `client` in `python-testing` are; the fixture setting alone leaves tests on a different event loop. With only function-scoped async fixtures use `"function"`
 - Use `filterwarnings = ["error"]` to fail on warnings. Put targeted exceptions for intentionally suppressed third-party warnings after `"error"`; the last matching filter wins
 - Load `references/setup.md` when creating or changing the baseline pytest configuration
 
@@ -102,14 +102,11 @@ spot failures quickly.
 
 The app, tests, migrations, and any scripts must run cleanly — no deprecation notices, `RuntimeWarning`s, or stray tracebacks. A noisy run hides real problems.
 
-When a warning or non-fatal error appears:
+When a warning or non-fatal error appears, deal with it in one of these ways and tell the user what it was and what you did. In a review, or when the fix is a dependency upgrade the task did not ask for, propose it instead:
 
-1. **Surface it to the user immediately.** State what the warning is, where it came from, and whether it looks actionable.
-2. **Propose a concrete next step**, one of:
-   - **Fix it** — upgrade the dependency, change the API call, or adjust the code. Preferred when the warning points at your code.
-   - **Suppress it** — add a targeted `filterwarnings` entry (pytest) or `warnings.filterwarnings(...)` (app) scoped to the exact message, module, and category. Never silence broad categories.
-   - **Track it** — if it is a third-party issue that cannot be fixed now, link the upstream issue in a comment next to the suppression so it can be removed later.
-3. **Never swallow errors silently.** A bare `except Exception: pass` or unchecked warning is a bug hiding in plain sight.
+- **Fix it** — upgrade the dependency, change the API call, or adjust the code. Preferred when the warning points at your code.
+- **Suppress it** — add a targeted `filterwarnings` entry (pytest) or `warnings.filterwarnings(...)` (app) scoped to the exact message, module, and category. Never silence broad categories.
+- **Track it** — if it is a third-party issue that cannot be fixed now, link the upstream issue in a comment next to the suppression so it can be removed later.
 
 Example of a narrow suppression:
 
@@ -118,7 +115,7 @@ Example of a narrow suppression:
 filterwarnings = [
     "error",
     # upstream issue: github.com/org/lib/issues/123 — remove when fixed
-    "ignore:The @wait_container_is_ready decorator is deprecated:DeprecationWarning:testcontainers.core.waiting_utils",
+    "ignore:The @wait_container_is_ready decorator is deprecated:DeprecationWarning:testcontainers.community.memcached",
 ]
 ```
 
@@ -129,7 +126,7 @@ The rule: a clean output is a feature. If you cannot make it clean, explain why,
 The hook runner is `prek` (`uv run prek install`, `uv run prek run --all-files`), not the
 `pre-commit` package; it reads the same `.pre-commit-config.yaml`. Hooks should run project
 tools from the project's uv environment. Keep ruff and ty as `repo: local` hooks using
-`uv run`; do not use `astral-sh/ruff-pre-commit` for the baseline. A local `uv audit --locked`
+`uv run`; do not use `astral-sh/ruff-pre-commit` for the baseline. A local `uv audit`
 hook runs only when `uv.lock`, `pyproject.toml`, or `uv.toml` changes. Load `references/setup.md`
 for the full `.pre-commit-config.yaml` snippet.
 
@@ -144,7 +141,7 @@ If the project uses `make`, use its targets for whole-project workflows. If it d
 | `make typecheck` | Type check with ty |
 | `make complexitycheck` | Cognitive complexity check with complexipy |
 | `make test` | Run pytest |
-| `make test-coverage` | Tests with 90% coverage gate |
+| `make test-coverage` | Tests with 90% coverage gate (`--cov-fail-under=90 --cov-precision=2`; without the precision, 89.5% passes) |
 | `make check` | lint + typecheck + complexitycheck + test-coverage (full quality gate) |
 
 ### Workflow Rules
@@ -162,22 +159,17 @@ A minimal CI pipeline usually runs:
 
 1. **Lint job**: `ruff format --check` + `ruff check` (CI checks, doesn't fix) + `ty check` + `complexipy`
 2. **Test job**: `pytest` (after lint passes)
-3. **Audit job**: `uv sync --locked` with `UV_MALWARE_CHECK=1`, then `uv audit --locked`
+3. **Audit job** with `UV_MALWARE_CHECK=1` and `UV_PREVIEW_FEATURES=audit-command,malware-check`: `uv sync --locked`, then `uv audit --locked`
 
 CI checks formatting even though hooks format locally: a hook can be skipped with `--no-verify` or never installed in a clone. The CI lint job should use the direct commands; `make lint-no-format` runs only `ruff check`.
 
-The malware check compares installed packages against OSV malware advisories and fails closed when OSV is unreachable, so set `UV_MALWARE_CHECK` only in the CI audit job, not in local runs or Docker builds.
+The malware check compares locked packages against OSV malware advisories and fails closed when OSV is unreachable, so set `UV_MALWARE_CHECK` only in the CI audit job, not in local runs or Docker builds.
 
 ## Gotchas
 
-- `uv add` respects compatibility constraints and existing locked versions; it does not automatically upgrade every package to its latest release
-- `uv run` is required even with an activated venv if you want consistent behavior in CI
-- ruff replaces black, isort, and most flake8 plugins — don't add those separately
 - ty does not read mypy error codes: `# type: ignore[assignment]` suppresses nothing. Use `# ty: ignore[<rule>]` (or `# type: ignore[ty:<rule>]`); a bare `# type: ignore` silences every diagnostic on the line
-- Treat `make` targets as optional convenience wrappers, not as part of Python itself — some projects expose only direct `uv run ...` commands
-- If a tool requires its own config file, keep it there instead of forcing everything into `pyproject.toml`
 - `uv audit` queries OSV over the network; offline it errors instead of passing
-- `no-build = true` has no per-package opt-out: `no-build-package` adds packages to the block list, it does not exempt them. A dependency that ships only a source distribution cannot install until it publishes a wheel or the project drops `no-build`
-- Adding `exclude-newer` to an existing project makes `--locked` fail until `uv lock` runs, and that run downgrades anything younger than the cooldown. Afterwards `uv.lock` stores the span, so it stays valid as time passes and the cutoff moves only on a new resolution
+- `no-build = true` blocks a dependency that ships only a source distribution. `no-binary-package = ["<package>"]` exempts it; `no-build-package` only adds to the block list
+- Adding `exclude-newer` to an existing project makes `--locked` fail until `uv lock` runs, and that run downgrades anything younger than the cooldown, or fails if the constraint allows nothing older. Afterwards `uv.lock` stores the span, so only a new resolution moves the cutoff
 - `exclude-newer` treats a file without PEP 700 `upload-time` as unavailable, which hits private indexes; exempt those packages with `<package> = false` under `[tool.uv.exclude-newer-package]`
-- A uv too old to know `preview-features` warns `unknown field` and ignores the whole `[tool.uv]` table, so `required-version` and `no-build` stop applying — upgrade uv instead of deleting the key
+- A uv older than 0.11.7 that meets an unknown key in `[tool.uv]` warns `unknown field` and ignores the whole table, `required-version` included, so it rewrites `uv.lock` without the cooldown. Upgrade uv; an older copy may come first on `PATH` (`which -a uv`)

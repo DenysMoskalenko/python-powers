@@ -58,6 +58,8 @@ class DatabaseSettings(_EnvSettings):
 
 ## DeclarativeBase
 
+`Base`, the engine and the session providers go in `app/infrastructure/db/database.py`.
+
 ```python
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
@@ -85,7 +87,7 @@ from collections.abc import AsyncGenerator, AsyncIterable
 from contextlib import asynccontextmanager
 from functools import lru_cache
 
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncEngine, AsyncSession, create_async_engine
 
 from app.core.config import get_settings
 

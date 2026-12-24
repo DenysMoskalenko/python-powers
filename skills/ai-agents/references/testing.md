@@ -11,11 +11,11 @@ Reference for testing agents built with the patterns in `SKILL.md`. Examples use
 
 ## Block real model requests globally
 
-In `pytest_configure`, disable real LLM calls before any agent import so accidental real API calls fail loudly:
+In `pytest_configure`, disable real LLM calls so accidental real API calls fail loudly:
 
 ```python
-import pytest
 from pydantic_ai import models as pydantic_ai_models
+import pytest
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -29,11 +29,11 @@ Override the agent dependency with a test agent built on `TestModel`:
 ```python
 from collections.abc import Callable, Iterator
 
-import pytest
 from fastapi import FastAPI
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
 from pydantic_ai.models.test import TestModel
+import pytest
 
 from app.domains.catalog_assistant.agents import build_catalog_assistant_agent, get_catalog_assistant_agent
 from app.domains.catalog_assistant.schemas import CatalogAssistantDeps, CatalogAssistantResponse
@@ -80,6 +80,7 @@ def build_mock_model(response: BaseModel) -> FunctionModel:
 def build_raising_model(exc: Exception) -> FunctionModel:
     def _cb(_messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         raise exc
+
     return FunctionModel(_cb)
 ```
 
@@ -102,7 +103,7 @@ class TestCatalogAssistantResponse:
         with test_catalog_assistant_agent.override(model=build_mock_model(CatalogAssistantResponse(answer=answer))):
             response = await client.post(
                 '/v1/assistants/conversations',
-                json={'model': 'gpt-6.1-sol', 'question': 'How many matching items do we have?'},
+                json={'model': 'gpt-6.2-sol', 'question': 'How many matching items do we have?'},
             )
         assert response.status_code == 200
         assert response.json() == {'answer': answer}
@@ -110,5 +111,4 @@ class TestCatalogAssistantResponse:
 
 ## Gotchas
 
-- `ALLOW_MODEL_REQUESTS = False` must be set before any agent import — otherwise agent modules with import-time side effects can still reach the provider.
 - Set `retries=0` on agents (shown in `SKILL.md`) so failures surface immediately in tests rather than being masked by retries.
