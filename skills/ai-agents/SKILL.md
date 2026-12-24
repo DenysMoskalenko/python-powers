@@ -7,7 +7,7 @@ description: Use when adding an LLM, assistant, or chatbot endpoint to a FastAPI
 
 Patterns for building pydantic-ai agents integrated into FastAPI services. An agent is a module like any other (`app/domains/<feature>/`) — only its internals (builder, tools, prompt, agent/tool schemas) are agent-specific.
 
-> Requires Python 3.14+, pydantic-ai 2.41+, FastAPI.
+> Requires Python 3.14+, pydantic-ai 2.70+, FastAPI.
 > Examples use `app/` as the top-level package (the reference project's convention). Substitute your package name if different.
 
 **Related**: `python-code-style`, `fastapi-service`, `python-testing`, `project-scaffolding`.
@@ -105,7 +105,7 @@ Key patterns:
 - Tools call services from `ctx.deps`, never import globals
 - Tools sharing one `AsyncSession` through a service must each use `sequential=True` so their operations do not overlap. Tools using independent, concurrency-safe resources can run in parallel.
 - `retries=0` to fail fast; `retries` budgets tool-argument and output validation retries (never provider errors), and a retry hides a malformed call
-- No `temperature` with `thinking`: depending on the model, pydantic-ai drops it or the provider rejects the request; keep `max_tokens` above a fixed thinking budget (`'low'` is 2,048 tokens on Claude models without adaptive thinking)
+- No `temperature` on the models below: pydantic-ai drops it with a warning, with or without `thinking`; keep `max_tokens` above a fixed thinking budget (`'low'` is 2,048 tokens on Claude models without adaptive thinking)
 
 ## Tool input schemas
 
@@ -174,8 +174,8 @@ def get_llm_models_registry(
         AIModelName.SONNET_5_5: BedrockConverseModel(
             provider=bedrock_provider, model_name=settings.BEDROCK.model_sonnet_5_5
         ),
-        AIModelName.GPT_6_1_SOL: OpenAIResponsesModel(
-            provider=openai_provider, model_name=settings.OPENAI.gpt_6_1_sol_model_name
+        AIModelName.GPT_6_2_SOL: OpenAIResponsesModel(
+            provider=openai_provider, model_name=settings.OPENAI.gpt_6_2_sol_model_name
         ),
     }
 ```
@@ -189,7 +189,7 @@ from enum import StrEnum
 
 
 class AIModelName(StrEnum):
-    GPT_6_1_SOL = 'gpt-6.1-sol'
+    GPT_6_2_SOL = 'gpt-6.2-sol'
     SONNET_5_5 = 'sonnet-5.5'
 ```
 
@@ -303,12 +303,12 @@ These mean the agent boundary is drifting. Stop and apply the named rule:
 | Set `retries > 0` on the agent | Agent factory — use `retries=0` so failures surface |
 | Construct a provider (`BedrockProvider`, `OpenAIProvider`) inside the model registry | Model registry — inject providers from `infrastructure/llms/` |
 | Let tests run without `ALLOW_MODEL_REQUESTS = False` | Testing — block real model requests globally |
-| Resolve output tools in mocks by list index | Testing — resolve output tools by schema keys |
+| Pick among several output tools by index or schema keys | Testing — select the intended tool by name |
 
 ## Gotchas
 
 - `sequential=True` serializes tool calls within one agent run; concurrent runs need separate sessions. It does not coordinate tasks started inside a tool.
-- `ALLOW_MODEL_REQUESTS = False` must be in `pytest_configure` before any agent import
+- `ALLOW_MODEL_REQUESTS = False` must be in `pytest_configure`
 - Agent tools access services through `ctx.deps` only — never import at module level
 - `agent.override()` is scoped to a `with` block; original model is restored automatically
 - Provider-specific model settings (e.g., `BedrockModelSettings`) live in one `isinstance` branch per provider in the settings builder (`references/providers.md`)

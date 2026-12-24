@@ -101,7 +101,7 @@ class AuthorService:
 Key patterns:
 - Domain exceptions (`NotFoundError`, `AlreadyExistError`) — never `HTTPException` in services
 - Request-scoped services that receive `get_session` do not call `commit()` or `rollback()`; the session provider owns that transaction boundary
-- Logging for non-critical situations (e.g., delete of non-existent entity). Nest custom fields under `extra={'extra': {...}}` so structured JSON formatters flatten them onto the log record without colliding with reserved `LogRecord` attributes:
+- Logging for non-critical situations (e.g., delete of non-existent entity). In a project from the BoilerplateBuilder template, nest custom fields under `extra={'extra': {...}}`: its JSON formatter writes only those, and they cannot collide with reserved `LogRecord` attributes. Elsewhere use the form the project's formatter reads:
 
 ```python
 _logger.info(
@@ -183,9 +183,13 @@ def not_found_exception_handler(request: Request, exc: NotFoundError) -> NoRetur
 
 def conflict_exception_handler(request: Request, exc: AlreadyExistError) -> NoReturn:  # noqa: ARG001
     raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc) or 'Conflict') from exc
+
+def include_exception_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(NotFoundError, cast(ExceptionHandler, not_found_exception_handler))
+    app.add_exception_handler(AlreadyExistError, cast(ExceptionHandler, conflict_exception_handler))
 ```
 
-Register handlers in `create_app()`; their order relative to routers and middleware does not matter — Starlette reads the handler mapping on the first request.
+Call it in `create_app()`. The cast (`ExceptionHandler` from `starlette.types`) is there because ty rejects a handler typed with a narrower exception. Order relative to routers and middleware does not matter — Starlette reads the handler mapping once, just before the lifespan.
 
 **An error response never tells the client why the service failed or what it is built from.** No `detail` names a database, an AI provider, a queue, or another service ("AI provider unavailable", "pricing service is down"). An unexpected failure needs no handler: the built-in 500 answers the client, and the cause goes to the log.
 

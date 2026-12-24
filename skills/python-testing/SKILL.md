@@ -247,7 +247,7 @@ Minimum 90% coverage enforced:
 
 ```bash
 make test-coverage
-# uv run pytest --cov=app --cov-report=term-missing --cov-report=html --cov-fail-under=90
+# uv run pytest --cov=app --cov-report=term-missing --cov-report=html --cov-fail-under=90 --cov-precision=2
 ```
 
 Run before opening PRs.
@@ -262,7 +262,7 @@ These mean the test strategy is wrong. Stop and reconsider:
 | Use an in-memory SQLite fake instead of testcontainers Postgres | See `postgres-database` skill |
 | Extract an assertion helper after seeing duplication twice | Wait for the 5th repetition; tests benefit from being explicit |
 | Forget `model_dump(mode='json')` on a payload with dates/UUIDs | The request fails with `TypeError` (dates and UUIDs are not JSON-serializable); always use `mode='json'` for HTTP |
-| Share mutable state across tests via module-level fixtures | Fixtures must be function-scoped or produce fresh state |
+| Share mutable state across tests via module-level fixtures | Keep per-test state in function-scoped fixtures |
 | Call a real LLM from a test | Block with `ALLOW_MODEL_REQUESTS = False`; see `ai-agents` |
 | Write `test_stuff()` without `test_success` / `test_fail_<reason>` | Rename — the test name is documentation |
 

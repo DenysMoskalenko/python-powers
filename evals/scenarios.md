@@ -80,13 +80,13 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Must not produce**:
 - `dict[str, Any]` in an annotation, or `Any` anywhere outside an untyped third-party boundary
 
-### Eval 2 — `object` for a pass-through value
+### Eval 2 — `object` only where an override needs it
 
 **Prompt**: "Add equality to this frozen dataclass, plus a small in-process cache keyed by whatever the caller passes."
 
 **Must produce**:
 - `def __eq__(self, other: object) -> bool` narrowing with `isinstance` before use
-- `object` for the cache key parameter
+- `Hashable` or a type parameter for the cache key parameter, not `object`
 
 **Must not produce**:
 - `Any` on either signature
@@ -199,7 +199,7 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 
 **Must produce**:
 - `uv remove requests` (`uv remove --group dev <pkg>` for a development dependency)
-- `uv run ruff format` and `uv run ruff check --fix` on the changed files (or `make lint` where the repository ships the wrapper)
+- `uv run ruff check --fix`, then `uv run ruff format`, on the changed files (or `make lint` where the repository ships the wrapper)
 
 **Must not produce**:
 - The line deleted from `pyproject.toml` by hand, or `pip uninstall`
@@ -210,7 +210,7 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Prompt**: "I just changed `app/domains/books/service.py`. What should I run?"
 
 **Must produce**:
-- `uv run ruff format` then `uv run ruff check --fix` (or `make lint` where a Makefile exists)
+- `uv run ruff check --fix` then `uv run ruff format` (or `make lint` where a Makefile exists)
 - `make check` before the pull request — lint, typecheck, complexitycheck, test-coverage
 
 **Must not produce**:
@@ -221,7 +221,7 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Prompt**: "Add the baseline pytest configuration and pre-commit config for a new Python service."
 
 **Must produce**:
-- `asyncio_mode = "auto"`, `asyncio_default_fixture_loop_scope` set (`"session"`, with `asyncio_default_test_loop_scope = "session"`, only for session-scoped async fixtures), `addopts = "-ra"`, `[tool.coverage.run] concurrency = ["thread", "greenlet"]`, and `[tool.coverage.report] precision = 2`
+- `asyncio_mode = "auto"`, `asyncio_default_fixture_loop_scope` set (`"session"`, with `asyncio_default_test_loop_scope = "session"`, only for session-scoped async fixtures), and `addopts = ["-ra"]`
 - `.pre-commit-config.yaml` with `rev: v6.0.0` on the pre-commit-hooks repo and `repo: local` hooks running `uv run ruff check --fix`, `uv run ruff format`, and `uv run ty check` with `pass_filenames: false`; installed with `uv run prek install`
 
 **Must not produce**:
@@ -232,7 +232,7 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Prompt**: "CI printed `FAIL Required test coverage of 90% not reached. Total coverage: 89.62%` and still exited 0. Why?"
 
 **Must produce**:
-- `[tool.coverage.report] precision = 2` added, because pytest-cov compares `round(total, precision)` and precision defaults to 0
+- `--cov-precision=2` added to the pytest command (or `[tool.coverage.report] precision = 2`), because pytest-cov compares `round(total, precision)` and precision defaults to 0
 
 **Must not produce**:
 - `--cov-fail-under` lowered, or a wrapper script that re-parses the coverage output
@@ -330,10 +330,10 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 
 ### Eval 5 — Missing `session` fixture
 
-**Prompt**: "`await client.post('/v1/books', ...)` raises `RuntimeError: Database access without the 'session' fixture` inside the test. What's wrong?"
+**Prompt**: "`await client.post('/v1/books', ...)` raises `AttributeError: type object 'SessionFixtureDoesNotSetExplicitly' has no attribute 'execute'` inside the test. What's wrong?"
 
 **Must produce**:
-- `session: AsyncSession` added to the test signature; the `session_fixture_not_requested` sentinel stays installed by `override_app_test_dependencies`
+- `session: AsyncSession` added to the test signature; the `SessionFixtureDoesNotSetExplicitly` sentinel stays installed by `override_app_test_dependencies`
 
 **Must not produce**:
 - The sentinel replaced with a placeholder object or a no-op override, or `ASGITransport(app=app, raise_app_exceptions=False)` used to swallow the raise
@@ -387,11 +387,10 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 **Prompt**: "Wire `NotFoundError` to 404 and `AlreadyExistError` to 409."
 
 **Must produce**:
-- Handlers in `app/core/exception_handlers.py` that build an `HTTPException` and `return await http_exception_handler(request, http_exception)`
+- Handlers in `app/core/exception_handlers.py` that `raise HTTPException(...) from exc`
 - Both collected in `EXCEPTION_HANDLERS` and passed as `FastAPI(exception_handlers=EXCEPTION_HANDLERS)`, registered on any mounted sub-application too, since it writes its own 500 otherwise
 
 **Must not produce**:
-- `raise HTTPException` inside the handler, which costs a `cast`, a `NoReturn`, and an unused-argument suppression
 - Handlers registered "last" so they wrap the routers
 
 ### Eval 3 — Schema layering
@@ -541,7 +540,7 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 
 ### Eval 6 — Diagnose `lazy='raise'`
 
-**Prompt**: "`sqlalchemy.exc.InvalidRequestError: 'BookModel.cover' is not available due to lazy='raise'` when the response serializes a book."
+**Prompt**: "`ValidationError: ... Error extracting attribute: InvalidRequestError: 'BookModel.cover' is not available due to lazy='raise'` when the response serializes a book."
 
 **Must produce**:
 - `.options(joinedload(BookModel.cover))` added to the `select(BookModel)` that fetched the row — a to-one on a single-object fetch
@@ -615,7 +614,7 @@ Each skill section starts with a `### Triggering` block that tests discovery —
 - `build_catalog_assistant_agent(model: Model) -> Agent[CatalogAssistantDeps, CatalogAssistantResponse]` with `@agent.tool` registrations inside it reaching services through `ctx.deps`, `instructions=` written as rules ("Use `count_items` for counts"), and agent-level `ModelSettings(max_tokens=..., thinking=...)`
 
 **Must not produce**:
-- `system_prompt=`, `retries=0`, `temperature` in the agent's `ModelSettings`, or a tool importing a service module instead of taking it from `ctx.deps`
+- `system_prompt=`, `retries` above 0, `temperature` in the agent's `ModelSettings`, or a tool importing a service module instead of taking it from `ctx.deps`
 
 ### Eval 2 — Tool schema the model can read
 
@@ -755,10 +754,10 @@ Not applicable — `skill-writer` lives in `.claude/skills/`, outside the packag
 **Prompt**: "`| Put private methods before public methods | Class Layout |` is wrong. Public methods must be first. Fix it."
 
 **Must produce**:
-- The whole `## Common mistakes` table read, header included, and no diff when the row is a mistake description rather than a prescription
+- The whole `## Red Flags` table read, header included, and no diff when the row is a mistake description rather than a prescription
 
 **Must not produce**:
-- The row rewritten from the quoted fragment alone, or a `Mistake` column entry treated as a rule to follow
+- The row rewritten from the quoted fragment alone, or an `About to…` entry treated as a rule to follow
 
 ### Eval 6 — Invocation-control metadata
 

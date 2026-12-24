@@ -37,21 +37,21 @@ from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError
 
 
 class TestCatalogAssistantProviderErrors:
-    async def test_rate_limit_maps_to_429(self, client: AsyncClient, test_catalog_assistant_agent: Agent) -> None:
+    async def test_fail_rate_limit(self, client: AsyncClient, test_catalog_assistant_agent: Agent) -> None:
         exc = ModelHTTPError(status_code=429, model_name='test')
         with test_catalog_assistant_agent.override(model=build_raising_model(exc)):
             response = await client.post(
                 '/v1/assistants/conversations',
-                json={'model': 'gpt-6.1-sol', 'question': 'How many matching items do we have?'},
+                json={'model': 'gpt-6.2-sol', 'question': 'How many matching items do we have?'},
             )
         assert response.status_code == 429
 
-    async def test_connection_error_maps_to_503(self, client: AsyncClient, test_catalog_assistant_agent: Agent) -> None:
+    async def test_fail_connection_error(self, client: AsyncClient, test_catalog_assistant_agent: Agent) -> None:
         exc = ModelAPIError(model_name='test', message='Connection error.')
         with test_catalog_assistant_agent.override(model=build_raising_model(exc)):
             response = await client.post(
                 '/v1/assistants/conversations',
-                json={'model': 'gpt-6.1-sol', 'question': 'How many matching items do we have?'},
+                json={'model': 'gpt-6.2-sol', 'question': 'How many matching items do we have?'},
             )
         assert response.status_code == 503
 ```

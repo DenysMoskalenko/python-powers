@@ -30,8 +30,6 @@ required-version = ">=0.13.5"
 no-build = true
 # Ignores releases younger than this, so a hijacked upload gets pulled before it reaches uv.lock.
 exclude-newer = "5 days"
-# Silences the experimental warnings of uv audit and the malware check.
-preview-features = ["audit-command", "malware-check"]
 ```
 
 ## ruff Configuration
@@ -111,17 +109,14 @@ unused-type-ignore-comment = "ignore"
 ```toml
 [tool.pytest]
 asyncio_mode = "auto"
-asyncio_default_fixture_loop_scope = "function"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
 addopts = ["-ra"]
 filterwarnings = ["error"]
 ```
 
 The native `[tool.pytest]` table needs pytest 9+; pytest 8 ignores it without a warning and runs with
 defaults.
-
-Switch `asyncio_default_fixture_loop_scope` and `asyncio_default_test_loop_scope` to `"session"`
-only when the project actually uses session-scoped async fixtures; the fixture setting alone
-leaves function-scoped tests on a different event loop than the fixtures.
 
 ## pre-commit Configuration
 
@@ -162,7 +157,7 @@ repos:
       - id: uv-audit
         name: uv audit
         # --locked: report only, never rewrite uv.lock.
-        entry: uv audit --locked
+        entry: uv audit --locked --preview-features audit-command
         language: system
         files: ^(uv\.lock|pyproject\.toml|uv\.toml)$
         pass_filenames: false
