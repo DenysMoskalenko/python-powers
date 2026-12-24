@@ -38,7 +38,7 @@ app/
       service.py           # business logic + queries
   core/                    # config, exceptions, exception_handlers, lifespan
   infrastructure/
-    db/                    # engine, session, models/ (see postgres-database)
+    db/                    # database.py (Base, engine, session), models/ (see postgres-database)
     llms/                  # LLM providers + registry (see ai-agents)
 ```
 
@@ -73,6 +73,7 @@ Key patterns:
 - `Annotated[Service, Depends()]` — FastAPI auto-instantiates the service with its own dependencies
 - Return type annotations match the response schema; never return an ORM model without one
 - For creation, set `status_code=201`. For deletion, return `None` and set `status_code=204, response_class=Response` using `starlette.responses.Response`.
+- A new endpoint, or a change in what one does, ships with its API-level tests in the same change, even when the request does not mention them; load `python-testing` to write them. If the project has no pytest, propose the test setup instead of adding it
 
 ## Services
 
@@ -158,7 +159,7 @@ Pattern:
 - `EntityUpdate` — input for update (often same as Create)
 - `Entity` — response model with `id`, timestamps, `from_attributes=True`
 - `EntityFilter` — filtering and sorting of a database-backed list are not schemas or `sort_by` / `sort_order` params: a `fastapi-filter` class in the module's `filters.py`, taken by the route as `Annotated[EntityFilter, FilterDepends(EntityFilter)]`
-- Bound every string field with `min_length` and `max_length`; add `examples` to request fields and a `description` where the name does not explain the field
+- Bound every string field a client sends with `min_length` and `max_length`; a field that appears only in responses gets no bounds, because a stored value outside them turns the read into a 500. Add `examples` to request fields and a `description` where the name does not explain the field
 
 ## Exceptions
 

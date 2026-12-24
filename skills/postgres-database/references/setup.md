@@ -58,6 +58,8 @@ class DatabaseSettings(_EnvSettings):
 
 ## DeclarativeBase
 
+`Base`, the engine and the session providers go in `app/infrastructure/db/database.py`.
+
 ```python
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase

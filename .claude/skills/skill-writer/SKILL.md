@@ -166,8 +166,8 @@ Bad references:
 
 | Task | Load alongside `python-code-style` |
 |---|---|
-| Add CRUD endpoint with DB | `fastapi-service` + `postgres-database` |
-| Add AI agent endpoint | `ai-agents` + `fastapi-service` |
+| Add CRUD endpoint with DB | `fastapi-service` + `postgres-database` + `python-testing` |
+| Add AI agent endpoint | `ai-agents` + `fastapi-service` + `python-testing` |
 | Write or update tests | `python-testing` + relevant domain skill(s) |
 | Set up tooling / CI / Makefile | `python-tooling` |
 | Write a migration | `postgres-database` |
